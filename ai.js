@@ -1,3 +1,5 @@
+import { hasRoleEnding, isShortenedAddress, normalizeContactSpacing, normalizeRoleSpacing, permitsPrintedSpan, printedSpans } from "./card-spacing.js?v=5.2.1";
+
 export const fields = [
   "name", "mobile", "phone", "fax", "email", "company", "department", "title",
   "companyEnglish", "website", "postalCode", "address"
@@ -10,7 +12,7 @@ const placeholder = /CARD(?:EMAIL|PHONE|WEB)\d+/gi;
 
 export function maskContacts(raw) {
   const contacts = new Map();
-  let text = raw.normalize("NFKC").replace(placeholder, "[REDACTED]");
+  let text = normalizeContactSpacing(raw.normalize("NFKC")).replace(placeholder, "[REDACTED]");
   const mask = (kind, value) => {
     const token = `CARD${kind}${contacts.size + 1}`;
     contacts.set(token, { kind, value });
@@ -39,10 +41,6 @@ export function validateAnswer(data) {
   return data;
 }
 
-function comparisonText(value) {
-  return value.normalize("NFKC").toLowerCase().replace(/[\s\p{P}]/gu, "");
-}
-
 // Permit only known, visually confusable OCR errors in printed titles.
 const titleRepairs = new Map([
   ["Manuger", "Manager"], ["Managcr", "Manager"], ["Engincer", "Engineer"],
@@ -53,7 +51,13 @@ export function mergeAnswer(local, masked, answer) {
   const { fields: proposed, uncertain } = validateAnswer(answer);
   const row = { ...local };
   const review = new Set(uncertain);
-  const evidence = comparisonText(masked.text);
+  const identityFields = new Set(["name", "company", "companyEnglish"]);
+  const neighborsFor = key => ["name", "department", "title"].filter(field => {
+    if (field === key || !proposed[field]?.trim() || review.has(field)) return false;
+    if (field !== "name") return hasRoleEnding(field, proposed[field]);
+    // A neighboring name can justify a split only when the other field has a recognizable role ending.
+    return (key === "title" || key === "department") && hasRoleEnding(key, proposed[key]);
+  }).map(field => proposed[field]);
 
   for (const key of fields) {
     const value = proposed[key].trim();
@@ -62,6 +66,11 @@ export function mergeAnswer(local, masked, answer) {
       continue;
     }
     if (review.has(key)) continue;
+    if (local.spacingVerified?.includes(key)) {
+      // Preserve the explicit role split or unambiguous name spacing computed locally.
+      if (value.replace(/\s/gu,"") !== local[key].replace(/\s/gu,"")) review.add(key);
+      continue;
+    }
 
     const kind = phoneFields.has(key) || key === "postalCode" ? "PHONE" :
       key === "email" ? "EMAIL" : key === "website" ? "WEB" : null;
@@ -78,16 +87,33 @@ export function mergeAnswer(local, masked, answer) {
       continue;
     }
 
-    const normalized = comparisonText(value);
-    const source = key === "title" && [...titleRepairs].find(([typo, fixed]) =>
+    const neighbors = neighborsFor(key);
+    const span = printedSpans(masked.text, value, key === "address")
+      .find(match => permitsPrintedSpan(match, neighbors));
+    const originalSpan = identityFields.has(key) && span && printedSpans(local.rawText, value)
+      .find(match => permitsPrintedSpan(match, neighbors));
+    const knownTitleRepair = key === "title" && [...titleRepairs].some(([typo, fixed]) =>
       value === fixed && masked.text.split(/\s+/).includes(typo));
-    const matchesSource = normalized.length > 0 && evidence.includes(normalized);
-    const restored = value.replace(placeholder, token => {
+    let groundedValue = value;
+    if (key === "company" || key === "companyEnglish") {
+      groundedValue = originalSpan?.printed || span?.printed || value;
+    } else if (key === "name" && /^[\p{Script=Han}\p{Script=Hangul}]{2,4}$/u.test(local.name || "") &&
+      value.replace(/\s/gu,"") === local.name) {
+      groundedValue = local.name;
+    } else if (key === "name" && originalSpan &&
+      originalSpan.printed.replace(/\s/gu, "") !== value.replace(/\s/gu, "")) {
+      // Keep exact printed glyphs when compatibility normalization changed the spelling.
+      groundedValue = originalSpan.printed;
+    } else if (key === "title" || key === "department") {
+      groundedValue = normalizeRoleSpacing(key, value);
+    }
+    const restored = groundedValue.replace(placeholder, token => {
       const entry = masked.contacts.get(token.toUpperCase());
       return key === "address" && entry?.kind === "PHONE" ? entry.value : token;
     });
-    if ((matchesSource || source) && !restored.match(placeholder) && (key === "address" || !/\d/.test(restored))) {
-      row[key] = restored;
+    if ((span || knownTitleRepair) && !restored.match(placeholder) && (key === "address" || !/\d/.test(restored))) {
+      if (key === "address" && isShortenedAddress(local.address,restored,local.rawText)) review.add(key);
+      else row[key] = restored;
     } else {
       review.add(key);
     }

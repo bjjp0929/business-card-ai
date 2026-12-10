@@ -10,7 +10,7 @@ AI 預設關閉。設定端點後，使用者可開啟開關並輸入管理員�
 
 Worker 使用 `AI.run()` 單次同步推論，未設定 AI Gateway、快取、上傳儲存或內容日誌。Durable Object 只儲存 UTC 日／分鐘計數，程式不寫入 OCR、聯絡值或存取碼。Cloudflare 標準推論的內容不會用來訓練模型，也不在推論後保留，官方條款列出安全及法律例外，營運中繼資料可能保留。瀏覽器仍會從原有 CDN 下載 OCR 程式、語言模型與 Excel 函式庫。 [Cloudflare 資料政策](https://developers.cloudflare.com/workers-ai/platform/data-usage/)
 
-AI 回傳的欄位必須能與 OCR 或已知代碼核對。可整理全半形、空格和標點，以及修正常見且有原文支持的職稱 OCR 誤字，例如 `Managcr`。任意改寫姓名、聯絡資訊或整段文字的結果會被拒絕或提示人工確認。待確認欄位保留既有本機候選值，缺少候選時留空。確認提示顯示於網頁，Excel 維持現有欄位結構。請在網頁比對原文後再匯出。
+AI 回傳的欄位必須能與 OCR 的連續文字或已知代碼核對。可以調整空格和斷詞，也可以修正有原文支持的常見職稱 OCR 誤字，例如 `Managcr`。公司和品牌沿用原文拼寫及字詞間距。明確的韓文姓名、部門、職稱黏連先在本機拆分，例如 `해외영업팀과장김지수`。Email 和網址只校正可辨識的符號周圍空格，接著再遮罩。AI 可繼續處理複雜語意，每張名片仍最多呼叫一次，不會額外重試。任意改寫姓名、聯絡資訊或整段文字的結果會被拒絕或提示人工確認。待確認欄位保留既有本機候選值，缺少候選時留空。確認提示顯示於網頁，Excel 維持現有欄位結構。請在網頁比對原文後再匯出。
 
 AI 請求無法使用時會直接保留本機欄位。連線、逾時、存取授權、額度／速率、文字長度和無效回應都有失敗提示。授權、額度和服務停用等整批適用的錯誤會停止該批後續 AI 請求。OCR 個別失敗仍會處理後續圖片。沒有自動重試或付費供應商備援。
 
@@ -53,6 +53,17 @@ Chromium 使用五張 Pillow 產生的繁中、韓文、英文、日文和混排
 
 Workers Free 獨立測試站已使用真實 Workers AI 做端到端驗證。相同五張虛構名片以原預設 OCR 語言跑批次，24/27 欄正確（88.9%），耗時 16.44 秒。四張完成 AI 分析，一張日文名片的 AI 回應無效並退回本機。改選日文＋英文後單獨重測，AI 分析成功，該卡 6/6 欄正確。也確認了存取碼錯誤時的 401 和其他來源請求的 403。測試只使用虛構名片。
 
+### 5.2.2 空格校正
+
+使用八份人工編寫的虛構 OCR 文字，涵蓋韓文、繁中、英文、日文及混排，逐欄比對 38 個預期值。分別以舊版及同一 Beta 網址的新版本呼叫 Workers AI 一次，將備援結果也納入。這個測試只衡量欄位拆分、空格與文字核對，不能代表照片 OCR 的整體準確率。
+
+| 方式 | 舊版 | 5.2.2 |
+| --- | ---: | ---: |
+| 本機欄位與空格規則 | 11/38 | 35/38 |
+| 本機＋實際 Workers AI | 19/38 | 38/38 |
+
+在 Beta 另用一張韓文虛構名片圖片完成本機 OCR 和 Excel 下載，確認姓名、部門和職稱拆開，原始 OCR 全文保留。圖片中的 Email 帳號被 OCR 誤讀，但仍正確整理分隔符號周圍的空格。空格校正不猜測原本的拼寫。
+
 ### 重跑瀏覽器基準
 
 需要 Python、Pillow、Noto CJK 字型及 Playwright Chromium。從升級分支根目錄執行：
@@ -75,7 +86,7 @@ python -m http.server 3100 --bind 127.0.0.1 --directory "$stage"
 正式 GitHub Pages 可繼續指向既有分支。在獨立測試站部署（例如另一個 Cloudflare Pages 專案），避免調整現有 repository 的 Pages 來源。
 
 1. 用 Cloudflare 帳號登入 `npx wrangler@4.172.1 login`。在控制台確認 Workers 方案為 **Free**。Workers AI 走原生 binding，無需建立 AI API Key。
-2. 建立測試靜態站，只上傳 `index.html`、`styles.css`、`app.js`、`ai.js`、`ai-config.js`、`excel-export.js` 與 `camcard-template.xlsx`。保持端點空白可先測本機功能。設定 `worker/wrangler.toml` 的 `ALLOWED_ORIGIN` 為測試站的確切 origin（例如 `https://your-staging.pages.dev`，沒有路徑和結尾斜線）。保持 `ENABLE_CLOUD_AI = "false"`。
+2. 建立測試靜態站，只上傳 `index.html`、`styles.css`、`app.js`、`ai.js`、`ai-config.js`、`card-parser.js`、`card-spacing.js`、`excel-export.js` 與 `camcard-template.xlsx`。保持端點空白可先測本機功能。設定 `worker/wrangler.toml` 的 `ALLOWED_ORIGIN` 為測試站的確切 origin（例如 `https://your-staging.pages.dev`，沒有路徑和結尾斜線）。保持 `ENABLE_CLOUD_AI = "false"`。
 3. 先執行 `npx wrangler@4.172.1 deploy --dry-run --config worker/wrangler.toml`，再移除 `--dry-run` 部署獨立的測試 Worker。
 4. 生成高熵的隨機存取碼，例如用 `openssl rand -hex 32`，在 `npx wrangler@4.172.1 secret put AI_ACCESS_CODE --config worker/wrangler.toml` 的提示中貼上。只給核准的測試者。此碼是 Worker 的存取憑證，外洩時應旋轉。
 5. 測試環境先使用虛構名片。將 `ENABLE_CLOUD_AI` 改成 `"true"` 後重新部署 Worker。把 `ai-config.js` 的端點改為實際 Worker HTTPS 位址（完整路徑為 `/api/enhance`），更新測試靜態站。瀏覽器重新載入後手動打開 AI 並輸入存取碼。比較啟用及關閉後的欄位、時間、失敗率與 Cloudflare Analytics。
