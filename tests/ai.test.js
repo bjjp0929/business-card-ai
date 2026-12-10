@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { enhanceRow, fields, maskContacts, mergeAnswer } from "../ai.js";
-import worker, { AiBudget, model, readAnswer } from "../worker/index.js";
+import worker, { UsageBudget, model, readAnswer } from "../worker/handler.js";
 import { DatabaseSync } from "node:sqlite";
 
 const answer = (fieldsWithValues = {}, uncertain = []) => ({
@@ -102,7 +102,7 @@ test("quota is atomic, limited by minute and day and resets at UTC midnight", (c
     return { toArray: () => results };
   } } };
   const now = context.mock.method(Date, "now", () => 0);
-  const budget = new AiBudget({ storage });
+  const budget = new UsageBudget(storage.sql);
   for (let index = 0; index < 8; index++) assert.equal(budget.fetch().status, 204);
   assert.equal(budget.fetch().status, 429);
   let accepted = 8;
