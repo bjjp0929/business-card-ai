@@ -1,5 +1,5 @@
 import { configuredEndpoint, enhanceRow } from "./ai.js?v=5.0.0";
-import { downloadCamCardWorkbook } from "./excel-export.js?v=1";
+import { downloadCamCardWorkbook } from "./excel-export.js?v=2";
 
 const translations = {
   "zh-TW": {

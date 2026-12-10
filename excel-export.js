@@ -63,7 +63,7 @@ export function buildCamCardWorkbook(xlsx, template, records) {
     const cells = importValues(record).map((value, column) => {
       if (!value) return "";
       const ref = xlsx.utils.encode_col(column) + rowNumber;
-      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${excelCellText(value)}</t></is></c>`;
+      return `<c r="${ref}" s="1" t="inlineStr"><is><t xml:space="preserve">${excelCellText(value)}</t></is></c>`;
     }).join("");
     return `<row r="${rowNumber}" spans="1:24">${cells}</row>`;
   }).join("");
