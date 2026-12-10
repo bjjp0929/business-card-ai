@@ -79,10 +79,19 @@ async function run(label, folder, language, withAi) {
     const data = await readFile(path);
     const exported = await page.evaluate(bytes => {
       const wb = XLSX.read(new Uint8Array(bytes));
-      return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1});
+      if (wb.SheetNames.length !== 1 || wb.SheetNames[0] !== "camcard_excel") {
+        throw new Error("Expected the template worksheet");
+      }
+      return XLSX.utils.sheet_to_json(wb.Sheets.camcard_excel, {header:1});
     }, [...data]);
-    assert.deepEqual(exported[0],["檔名","姓名","手機","電話","傳真","郵箱","公司","部門","職位","公司英文名字","網址","郵遞區號","地址","原始辨識文字"]);
-    assert.equal(exported[5][13],results[4].rawText);
+    assert.deepEqual(exported[0], [
+      "姓名", "姓氏", "名字", "公司", "部門", "職位", "手機1", "手機2",
+      "電話1", "電話2", "傳真1", "傳真2", "郵箱1", "郵箱2", "地址:國家", "省", "城市",
+      "街道1", "街道2", "郵政編碼", "網址", "生日(YYYY-MM-DD)", "紀念日(YYYY-MM-DD)",
+      "備註(其他內容可通過備註導入)"
+    ]);
+    assert.ok(exported[5][23].includes(results[4].rawText));
+    assert.ok(exported[5][23].includes(results[4].filename));
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),390);
     await page.unroute("https://worker.example.test/api/enhance");

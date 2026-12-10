@@ -1,4 +1,5 @@
 import { configuredEndpoint, enhanceRow } from "./ai.js?v=5.0.0";
+import { downloadCamCardWorkbook } from "./excel-export.js?v=1";
 
 const translations = {
   "zh-TW": {
@@ -72,6 +73,7 @@ const translations = {
     delete: "刪除",
     sheetName: "名片資料",
     filePrefix: "名片辨識",
+    exportFailed: "無法匯出 Excel，請重新整理頁面後再試。",
     labels: {
       name: "姓名", mobile: "手機", phone: "電話", fax: "傳真", email: "郵箱",
       company: "公司", department: "部門", title: "職位", companyEnglish: "公司英文名字",
@@ -149,6 +151,7 @@ const translations = {
     delete: "삭제",
     sheetName: "명함 데이터",
     filePrefix: "명함인식",
+    exportFailed: "Excel 파일을 내보낼 수 없습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.",
     labels: {
       name: "이름", mobile: "휴대전화", phone: "전화", fax: "팩스", email: "이메일",
       company: "회사", department: "부서", title: "직함", companyEnglish: "회사 영문명",
@@ -226,6 +229,7 @@ const translations = {
     delete: "Delete",
     sheetName: "Business Cards",
     filePrefix: "business_cards",
+    exportFailed: "Excel export failed. Reload the page and try again.",
     labels: {
       name: "Name", mobile: "Mobile", phone: "Phone", fax: "Fax", email: "Email",
       company: "Company", department: "Department", title: "Title", companyEnglish: "Company English Name",
@@ -303,6 +307,7 @@ const translations = {
     delete: "削除",
     sheetName: "名刺データ",
     filePrefix: "名刺OCR",
+    exportFailed: "Excelを出力できませんでした。ページを再読み込みしてから、もう一度お試しください。",
     labels: {
       name: "氏名", mobile: "携帯電話", phone: "電話", fax: "FAX", email: "メール",
       company: "会社", department: "部署", title: "役職", companyEnglish: "会社英語名",
@@ -371,6 +376,7 @@ const endpoint = configuredEndpoint(globalThis.businessCardAiEndpoint);
 document.getElementById("aiAvailability").classList.toggle("hidden", Boolean(endpoint));
 
 let scanning = false;
+let exporting = false;
 let progress;
 let selectedFiles = [];
 let rows = [];
@@ -446,7 +452,7 @@ function updateControls() {
   languageSelect.disabled = scanning;
   scanBtn.disabled = scanning || selectedFiles.length === 0;
   clearBtn.disabled = scanning || (selectedFiles.length === 0 && rows.length === 0);
-  exportBtn.disabled = scanning || rows.length === 0;
+  exportBtn.disabled = scanning || exporting || rows.length === 0;
   aiEnabled.disabled = scanning || !endpoint;
   aiAccessCode.disabled = scanning;
   aiAccessLabel.classList.toggle("hidden", !aiEnabled.checked);
@@ -1049,35 +1055,20 @@ function updateRowStatus(element, row) {
   element.classList.toggle("attention", row.status === "failed" || row.status === "localFallback" || Boolean(row.review?.length));
 }
 
-function exportExcel() {
-  const labels = t("labels");
-  const data = rows.map(row => ({
-    [t("filename")]: row.filename,
-    [labels.name]: row.name,
-    [labels.mobile]: row.mobile,
-    [labels.phone]: row.phone,
-    [labels.fax]: row.fax,
-    [labels.email]: row.email,
-    [labels.company]: row.company,
-    [labels.department]: row.department,
-    [labels.title]: row.title,
-    [labels.companyEnglish]: row.companyEnglish,
-    [labels.website]: row.website,
-    [labels.postalCode]: row.postalCode,
-    [labels.address]: row.address,
-    [t("rawText")]: row.rawText
-  }));
-
-  const ws = XLSX.utils.json_to_sheet(data);
-  ws["!cols"] = [
-    {wch: 22}, {wch: 16}, {wch: 18}, {wch: 18}, {wch: 18},
-    {wch: 28}, {wch: 28}, {wch: 20}, {wch: 20}, {wch: 32},
-    {wch: 14}, {wch: 28}, {wch: 42}, {wch: 60}
-  ];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, t("sheetName"));
+async function exportExcel() {
+  if (scanning || exporting || !rows.length) return;
+  exporting = true;
+  updateControls();
+  const records = rows.map(row => ({ ...row }));
   const date = new Date().toISOString().slice(0, 10);
-  XLSX.writeFile(wb, `${t("filePrefix")}_${date}.xlsx`);
+  try {
+    await downloadCamCardWorkbook(XLSX, records, `${t("filePrefix")}_${date}.xlsx`);
+  } catch {
+    window.alert(t("exportFailed"));
+  } finally {
+    exporting = false;
+    updateControls();
+  }
 }
 
 // 小貓掌鼠標

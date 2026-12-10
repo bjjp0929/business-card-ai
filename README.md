@@ -2,7 +2,7 @@
 
 以 Tesseract.js 在瀏覽器辨識多張名片，校對後用 SheetJS 匯出 Excel。支援繁中、英文、韓文、日文與混合名片。原版預設的繁中＋英文＋韓文仍是預設選項，日文為主時可選日文＋英文，四語混排時可選四語。
 
-原版 Git 快照是 `snapshot/ocr-1.0-pre-ai`（`ce27ab8`），升級分支是 `feat/ocr-2-ai`。前端仍可用 GitHub Pages 靜態託管。原本的檔名自然排序、欄位複製、姓名／公司互換及 14 欄 Excel 順序均保留。原始 OCR 全文會保留在結果與匯出中，匯出的其他欄位反映使用者校對後的內容。
+原版 Git 快照是 `snapshot/ocr-1.0-pre-ai`（`ce27ab8`），升級分支是 `feat/ocr-2-ai`。前端仍可用 GitHub Pages 靜態託管。原本的檔名自然排序、欄位複製及姓名／公司互換均保留。匯出的 Excel 使用導入模板中的 `camcard_excel` 工作表與 24 欄順序。完整地址放入街道1，檔名、公司英文名字、同欄第三筆及之後的聯絡資訊和原始 OCR 文字放入備註。姓名、地址等無法可靠拆分的子欄位保留空白。
 
 ## AI 增強與資料流
 
@@ -75,7 +75,7 @@ python -m http.server 3100 --bind 127.0.0.1 --directory "$stage"
 正式 GitHub Pages 可繼續指向既有分支。在獨立測試站部署（例如另一個 Cloudflare Pages 專案），避免調整現有 repository 的 Pages 來源。
 
 1. 用 Cloudflare 帳號登入 `npx wrangler@4.172.1 login`。在控制台確認 Workers 方案為 **Free**。Workers AI 走原生 binding，無需建立 AI API Key。
-2. 建立測試靜態站，只上傳 `index.html`、`styles.css`、`app.js`、`ai.js` 與 `ai-config.js`。保持端點空白可先測本機功能。設定 `worker/wrangler.toml` 的 `ALLOWED_ORIGIN` 為測試站的確切 origin（例如 `https://your-staging.pages.dev`，沒有路徑和結尾斜線）。保持 `ENABLE_CLOUD_AI = "false"`。
+2. 建立測試靜態站，只上傳 `index.html`、`styles.css`、`app.js`、`ai.js`、`ai-config.js`、`excel-export.js` 與 `camcard-template.xlsx`。保持端點空白可先測本機功能。設定 `worker/wrangler.toml` 的 `ALLOWED_ORIGIN` 為測試站的確切 origin（例如 `https://your-staging.pages.dev`，沒有路徑和結尾斜線）。保持 `ENABLE_CLOUD_AI = "false"`。
 3. 先執行 `npx wrangler@4.172.1 deploy --dry-run --config worker/wrangler.toml`，再移除 `--dry-run` 部署獨立的測試 Worker。
 4. 生成高熵的隨機存取碼，例如用 `openssl rand -hex 32`，在 `npx wrangler@4.172.1 secret put AI_ACCESS_CODE --config worker/wrangler.toml` 的提示中貼上。只給核准的測試者。此碼是 Worker 的存取憑證，外洩時應旋轉。
 5. 測試環境先使用虛構名片。將 `ENABLE_CLOUD_AI` 改成 `"true"` 後重新部署 Worker。把 `ai-config.js` 的端點改為實際 Worker HTTPS 位址（完整路徑為 `/api/enhance`），更新測試靜態站。瀏覽器重新載入後手動打開 AI 並輸入存取碼。比較啟用及關閉後的欄位、時間、失敗率與 Cloudflare Analytics。
