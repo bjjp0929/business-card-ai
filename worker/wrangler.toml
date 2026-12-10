@@ -1,0 +1,24 @@
+name = "business-card-ai-staging"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+# Replace with the HTTPS origin of the staging frontend, with no trailing slash.
+ALLOWED_ORIGIN = "https://staging.example.invalid"
+ENABLE_CLOUD_AI = "false"
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "AI_BUDGET"
+class_name = "AiBudget"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AiBudget"]
+
+[observability]
+enabled = false

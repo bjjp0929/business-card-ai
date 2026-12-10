@@ -1,53 +1,114 @@
-# 免費名片辨識器
+# 免費名片辨識器 2.0
 
-完全靜態網站，可部署到 GitHub Pages。
+以 Tesseract.js 在瀏覽器辨識多張名片，校對後用 SheetJS 匯出 Excel。支援繁中、英文、韓文、日文與混合名片。原版預設的繁中＋英文＋韓文仍是預設選項，日文為主時可選日文＋英文，四語混排時可選四語。
 
-## 功能
-- 多張名片圖片
-- Tesseract.js 本機 OCR
-- 繁體中文、英文、韓文
-- 自動初步拆分欄位
-- 人工修改
-- 匯出 Excel
+原版 Git 快照是 `snapshot/ocr-1.0-pre-ai`（`ce27ab8`），升級分支是 `feat/ocr-2-ai`。前端仍可用 GitHub Pages 靜態託管。原本的檔名自然排序、欄位複製、姓名／公司互換及 14 欄 Excel 順序均保留。原始 OCR 全文會保留在結果與匯出中，匯出的其他欄位反映使用者校對後的內容。
 
-## 免費原理
-- 無 OpenAI API
-- 無後端伺服器
-- 無資料庫
-- 圖片在瀏覽器內處理
-- 使用 GitHub Pages 免費託管
+## AI 增強與資料流
 
-## GitHub Pages 部署
-1. 將本資料夾內所有檔案上傳到 repository 根目錄。
-2. Repository → Settings → Pages。
-3. Build and deployment 的 Source 選 Deploy from a branch。
-4. Branch 選 main，資料夾選 /(root)。
-5. 按 Save。
-6. 等待數分鐘後，GitHub 會顯示網站網址。
+AI 預設關閉。設定端點後，使用者可開啟開關並輸入管理員提供的存取碼。圖片、檔名、OCR 原文和代碼對照表保留在瀏覽器。瀏覽器會正規化文字，把能辨識的電話、Email、網址與數字片段換成代碼，再將處理後的文字送到 Cloudflare Worker。姓名、公司、地址文字，以及 OCR 破損而未被偵測出的個資仍可能傳送，這個處理方式仍涉及個資。**用真實名片啟用前需由專案擁有者確認這個資料流。**
 
-## 限制
-Tesseract OCR 是免費開源 OCR，不等於大型視覺 AI。名片如果反光、字太小、排版複雜或多語混排，欄位需要人工修正。
+Worker 使用 `AI.run()` 單次同步推論，未設定 AI Gateway、快取、上傳儲存或內容日誌。Durable Object 只儲存 UTC 日／分鐘計數，程式不寫入 OCR、聯絡值或存取碼。Cloudflare 標準推論的內容不會用來訓練模型，也不在推論後保留，官方條款列出安全及法律例外，營運中繼資料可能保留。瀏覽器仍會從原有 CDN 下載 OCR 程式、語言模型與 Excel 函式庫。 [Cloudflare 資料政策](https://developers.cloudflare.com/workers-ai/platform/data-usage/)
 
+AI 回傳的欄位必須能與 OCR 或已知代碼核對。可整理全半形、空格和標點，以及修正常見且有原文支持的職稱 OCR 誤字，例如 `Managcr`。任意改寫姓名、聯絡資訊或整段文字的結果會被拒絕或提示人工確認。待確認欄位保留既有本機候選值，缺少候選時留空。確認提示顯示於網頁，Excel 維持現有欄位結構。請在網頁比對原文後再匯出。
 
-## v2 改進
+AI 請求無法使用時會直接保留本機欄位。連線、逾時、存取授權、額度／速率、文字長度和無效回應都有失敗提示。授權、額度和服務停用等整批適用的錯誤會停止該批後續 AI 請求。OCR 個別失敗仍會處理後續圖片。沒有自動重試或付費供應商備援。
+
+## 模型評估
+
+查核日期為 2026-12-10。多語能力是選型依據，實際欄位準確率需用同一批測試圖驗證。
+
+| 方案 | 免費限制與速度 | JSON 與多語 | 資料與維運 |
+| --- | --- | --- | --- |
+| **Workers AI GPT-OSS 20B** | 帳號共用每日 10,000 Neurons，UTC 00:00 重置。模型定位為較低延遲，正式 Worker 延遲待實測 | 官方模型 API 定義 `response_format` 的 JSON Schema；仍需驗證回應與 OCR 證據。用中英韓日文字做測試 | 標準推論不訓練、零內容留存有安全及法律例外。Cloudflare 原生 binding，無需 AI API Key |
+| Groq GPT-OSS 20B | Free 30 RPM、1,000 RPD、8,000 TPM、200,000 TPD；組織實際限制以控制台為準。適合低延遲推論，未測本站耗時 | 官方支援 strict JSON Schema。語料辨識仍取決於同一模型及 OCR 輸入 | 一般同步推論預設不保留，但可靠性／濫用調查可能保留最多 30 天；管理員可開啟 ZDR。需另管 API Key、資料控制與供應商額度；本案只採用有查到明確不訓練承諾的已選服務 |
+| Workers AI Gemma 4 26B A4B | 與文字推論共用每日 10,000 Neurons；速度也受圖片尺寸與解析度影響，待實測 | 支援直接讀圖，可望利用版面及字形補回 OCR 漏字。尚未測出名片欄位準確率及 JSON 穩定度 | 仍可使用同一 Workers AI 資料政策；直接傳圖片會曝露圖上原始個資，需另外確認 |
+| Gemini API 免費層 | 有免費模型及個別速率限制，未為本案測速 | 有多模態和結構化輸出 | 免費服務條款允許利用資料改善產品，並可能由人工檢閱，本案排除 |
+
+[Workers AI 費率](https://developers.cloudflare.com/workers-ai/platform/pricing/) · [GPT-OSS 20B 模型](https://developers.cloudflare.com/workers-ai/models/gpt-oss-20b/) · [Gemma 4 模型](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) · [Groq 免費速率](https://console.groq.com/docs/rate-limits) · [Groq 結構化輸出](https://console.groq.com/docs/structured-outputs) · [Groq 資料控制](https://console.groq.com/docs/your-data) · [Gemini API 條款](https://ai.google.dev/gemini-api/terms)
+
+### 預估用量
+
+以每張 **1,200 輸入 token＋350 輸出 token** 的假設估算，GPT-OSS 約 **31.4 Neurons／張**（輸入每百萬 token 18,182，輸出每百萬 token 27,273）；100 張約 3,140 Neurons。Worker 限制每 UTC 日最多 100 次、每 UTC 分鐘最多 8 次，請求失敗也占用已預留的次數。每張最多 1,600 字元及 900 輸出 token；實際用量包含規則、JSON Schema、推理輸出等，部署後請用 Cloudflare 帳號的 Workers AI Analytics 驗證。
+
+直接讀圖的 Gemma 4 輸入每百萬 token 9,091 Neurons、輸出 27,273 Neurons。以同樣 350 輸出 token、假設圖片加指示共 2,000 輸入 token，約 **27.7 Neurons／張**；5,000 輸入 token 時約 **55.0 Neurons／張**。這是情境試算，圖像 token 由解析度與模型編碼決定。對比文字基準時，應同時量測照片／壓縮圖的欄位準確率及總處理時間。
+
+**維持 NT$0 的必要條件是帳號一直使用 Workers Free，且只用本案的免費方案。** Cloudflare 免費額度耗盡時會拒絕請求。若帳號切到 Paid，應先停用本 Worker；程式的請求次數限制不能取代帳號的方案上限。假設每日都可用滿本應用上限，30 天最多發起約 3,000 次 AI 請求。
+
+## 測試與比較
+
+`npm test`（Node.js 24+）測試代碼化與還原、未知值和錯誤 JSON、存取控制、Worker HTTP 回應、UTC 分鐘／每日限制、逾時及本機備援。
+
+Chromium 使用五張 Pillow 產生的繁中、韓文、英文、日文和混排虛構名片。統計 27 個預期有值欄位，忽略大小寫與空白，保留文字和電話等內容差異。時間為單機一次批次的端到端觀測，已快取的 OCR 語言模型會影響時間：
+
+| 路徑 | 欄位正確 | 批次時間 | OCR 整筆失敗 | 帳號 Neurons |
+| --- | ---: | ---: | ---: | ---: |
+| 原版，原預設語言 | 19/27（70.4%） | 4.71 s | 0/5 | 0 |
+| 升級版本機，沿用預設語言 | 19/27（70.4%） | 3.89 s | 0/5 | 0 |
+| 升級版本機＋模擬 AI 回應 | 24/27（88.9%） | 5.59 s | 0/5 | 0 |
+
+模擬 AI 的回應由測試提供，用來驗證欄位合併和人工覆核，該分數不能代表實際模型效能。用日文＋英文單獨讀取日文樣本可辨識 `営業部／営業部長` 的原文，比原預設語言讀成 `當業部／當業部長` 更接近印刷文字。瀏覽器也驗證了手機 390 px、批次排序、保留 Excel 欄位與原文、損毀圖片獨立失敗，以及收到 429 後整批改回本機。Wrangler 的乾跑已通過。
+
+公開 GPT-OSS Playground 的五張批次輸出未完成 JSON，縮小到單張後被公開介面的隱私過濾攔下。公開 Gemma 介面提供文字輸入，沒有圖片選擇器。實際 Worker 端到端的模型正確率、處理時間、失敗率、消耗及圖像比較，需在 Workers Free 測試帳號用虛構樣本補測。
+
+### 重跑瀏覽器基準
+
+需要 Python、Pillow、Noto CJK 字型及 Playwright Chromium。從升級分支根目錄執行：
+
+```sh
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+stage=$(mktemp -d)
+mkdir "$stage/baseline"
+git archive snapshot/ocr-1.0-pre-ai | tar -x -C "$stage/baseline"
+ln -s "$PWD" "$stage/business-card-ai"
+python tests/make-fixtures.py "$stage/fixtures" /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
+python -m http.server 3100 --bind 127.0.0.1 --directory "$stage"
+```
+
+保留伺服器，在另一個終端執行 `node tests/benchmark.mjs http://127.0.0.1:3100 "$stage/fixtures"`（將 `$stage` 換成第一個終端建立的路徑）。可用 `CARD_AI_ENDPOINT` 與 `CARD_AI_ACCESS_CODE` 透過已核准的測試 Worker 跑真實 AI。Worker 的 `ALLOWED_ORIGIN` 必須與測試頁 origin 相同。不要把測試碼寫進設定檔、終端歷史或 Git。
+
+## 測試部署
+
+正式 GitHub Pages 可繼續指向既有分支。在獨立測試站部署（例如另一個 Cloudflare Pages 專案），避免調整現有 repository 的 Pages 來源。
+
+1. 用 Cloudflare 帳號登入 `npx wrangler@4.172.1 login`。在控制台確認 Workers 方案為 **Free**。Workers AI 走原生 binding，無需建立 AI API Key。
+2. 建立測試靜態站，只上傳 `index.html`、`styles.css`、`app.js`、`ai.js` 與 `ai-config.js`。保持端點空白可先測本機功能。設定 `worker/wrangler.toml` 的 `ALLOWED_ORIGIN` 為測試站的確切 origin（例如 `https://your-staging.pages.dev`，沒有路徑和結尾斜線）。保持 `ENABLE_CLOUD_AI = "false"`。
+3. 先執行 `npx wrangler@4.172.1 deploy --dry-run --config worker/wrangler.toml`，再移除 `--dry-run` 部署獨立的測試 Worker。
+4. 生成高熵的隨機存取碼，例如用 `openssl rand -hex 32`，在 `npx wrangler@4.172.1 secret put AI_ACCESS_CODE --config worker/wrangler.toml` 的提示中貼上。只給核准的測試者。此碼是 Worker 的存取憑證，外洩時應旋轉。
+5. 測試環境先使用虛構名片。將 `ENABLE_CLOUD_AI` 改成 `"true"` 後重新部署 Worker。把 `ai-config.js` 的端點改為實際 Worker HTTPS 位址（完整路徑為 `/api/enhance`），更新測試靜態站。瀏覽器重新載入後手動打開 AI 並輸入存取碼。比較啟用及關閉後的欄位、時間、失敗率與 Cloudflare Analytics。
+6. 真實名片的雲端處理與正式部署需先由專案擁有者確認。停用方式為將 `ENABLE_CLOUD_AI` 改回 `"false"` 後重新部署；拿掉前端端點可將網站切回純本機模式。
+
+### 設定值
+
+| 名稱 | 位置 | 用途 |
+| --- | --- | --- |
+| `AI_ACCESS_CODE` | Worker secret | 最少 32 字元的高熵共享存取碼。瀏覽器頁面在記憶體使用，未寫入程式碼、Local Storage 或表格 |
+| `ALLOWED_ORIGIN` | Worker vars | 單一核准網站 origin。伺服器另外檢查存取碼，CORS 只限定瀏覽器來源 |
+| `ENABLE_CLOUD_AI` | Worker vars | 部署預設為 `false`，設定為 `true` 才受理通過驗證的 AI 請求 |
+| `AI`／`AI_BUDGET` | Worker bindings | Workers AI 和 SQLite-backed Durable Object |
+| `businessCardAiEndpoint` | `ai-config.js` | 可公開的 Worker HTTPS 端點。留白時網站為純本機模式 |
+
+## 原版更新紀錄
+### v2 改進
 - 改善姓名與公司名稱判斷
 - 新增姓名／公司互換按鈕
 
 
-## v4 多語介面
+### v4 多語介面
 - 下拉切換繁體中文、韓文、英文
 - 網頁標題、按鈕、提示、表格欄名與 Excel 欄位同步切換
 - 記住上次選擇的介面語言
 - 保留一鍵複製、姓名／公司互換與小貓掌鼠標
 
 
-## v4.1 檔名自然排序
+### v4.1 檔名自然排序
 - 上傳或拖曳圖片後，自動依檔名排序
 - 數字檔名使用自然順序，例如 1、2、10
 - 預覽、OCR 執行與 Excel 匯出順序一致
 
 
-## v4.2 欄位排序與新增欄位
+### v4.2 欄位排序與新增欄位
 表格與 Excel 順序：
 姓名、手機、電話、傳真、郵箱、公司、部門、職位、公司英文名字、網址、地址。
 
@@ -57,7 +118,7 @@ Tesseract OCR 是免費開源 OCR，不等於大型視覺 AI。名片如果反�
 - 檔名與原始辨識文字保留在最後
 
 
-## v4.2.5
+### v4.2.5
 - 新增選填郵遞區號欄位
 - 優先從地址同一行辨識郵遞區號
 - 郵遞區號不會從原地址刪除
@@ -65,7 +126,7 @@ Tesseract OCR 是免費開源 OCR，不等於大型視覺 AI。名片如果反�
 - 檔名移回表格與 Excel 第一欄
 
 
-## v4.2.7 姓名辨識優化
+### v4.2.7 姓名辨識優化
 - 支援從「대표이사 신영철」類職稱姓名同行文字拆出姓名
 - 支援中文、韓文姓名被 OCR 插入空格後重新合併
 - 英文姓名自動移除逗號及 Ph.D.、MBA、CPA 等後綴
@@ -73,7 +134,7 @@ Tesseract OCR 是免費開源 OCR，不等於大型視覺 AI。名片如果反�
 - 地址內容與空格保持不變
 
 
-## v4.2.8
+### v4.2.8
 - 自動擷取原始檔名最後底線後的數字並補成三位數
 - 例如：掃描全能王 2026-7-31 14.23n_13.jpg → 013.jpg
 - 表格、預覽、辨識進度與 Excel 使用新檔名
@@ -82,7 +143,7 @@ Tesseract OCR 是免費開源 OCR，不等於大型視覺 AI。名片如果反�
 - 語言切換改為台灣、韓國、美國、日本國旗圓形按鈕
 
 
-## v4.2.9
+### v4.2.9
 - 郵遞區號統一只辨識 5 碼數字
 - 保留開頭為 0 的郵遞區號，例如 06120
 - 不是 5 碼的數字不會填入郵遞區號欄位

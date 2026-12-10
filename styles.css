@@ -583,3 +583,22 @@ thead .column-filename, thead .column-name { z-index:7; background:var(--soft); 
 .column-rawText .field-wrap {
   min-width: 346px !important;
 }
+
+.ai-options { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.ai-toggle { display: inline-flex; align-items: center; gap: 8px; font-weight: 750; }
+.ai-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.ai-options p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+#aiAccessLabel:not(.hidden) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+#aiAccessCode { width: min(100%, 260px); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.progress-head { gap: 10px; overflow-wrap: anywhere; }
+.row-status, .review-note { font-size: 12px; overflow-wrap: anywhere; }
+.row-status { padding: 2px 4px 5px; color: var(--muted); }
+.row-status.attention, .review-note { color: #754017; }
+.results-table .field-review { border: 1px solid #a65e24; }
+.review-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px; }
+.confirm-field { min-height: 28px; padding: 0 8px; font-size: 12px; }
+.column-filename .field-wrap, .column-name .field-wrap { min-width: 0; }
+@media (max-width: 520px) {
+  .results-table .column-name { position: static; }
+  .controls select { width: 100%; }
+}

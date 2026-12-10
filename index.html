@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>免費名片辨識器</title>
-  <link rel="stylesheet" href="styles.css?v=4.4.1" />
+  <link rel="stylesheet" href="styles.css?v=5.0.0" />
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
@@ -22,7 +22,7 @@
       <div>
         <p class="eyebrow" data-i18n="eyebrow">100% 免費・瀏覽器本機 OCR</p>
         <h1 data-i18n="title">名片掃描 → Excel</h1>
-        <p class="sub" data-i18n="subtitle">上傳多張名片，辨識中／英／韓文字，人工確認後匯出 Excel。</p>
+        <p class="sub" data-i18n="subtitle">上傳多張名片，辨識繁中／英／韓／日文字，人工確認後匯出 Excel。</p>
       </div>
       <div class="privacy" data-i18n="privacy">🔒 圖片不會上傳到本網站伺服器</div>
     </section>
@@ -38,10 +38,12 @@
         <label>
           <span data-i18n="ocrLanguage">OCR 語言</span>
           <select id="language">
-            <option value="chi_tra+eng+kor">繁中＋英文＋韓文</option>
-            <option value="chi_tra+eng">繁中＋英文</option>
-            <option value="kor+eng">韓文＋英文</option>
-            <option value="eng">英文</option>
+            <option value="chi_tra+eng+kor" data-i18n="legacyLanguages">繁中＋英文＋韓文</option>
+            <option value="chi_tra+eng+kor+jpn" data-i18n="allLanguages">繁中＋英文＋韓文＋日文</option>
+            <option value="chi_tra+eng" data-i18n="chineseEnglish">繁中＋英文</option>
+            <option value="kor+eng" data-i18n="koreanEnglish">韓文＋英文</option>
+            <option value="jpn+eng" data-i18n="japaneseEnglish">日文＋英文</option>
+            <option value="eng" data-i18n="englishOnly">英文</option>
           </select>
         </label>
         <button id="scanBtn" class="primary" disabled data-i18n="scan">開始辨識</button>
@@ -49,12 +51,25 @@
         <button id="clearBtn" disabled data-i18n="clear">清空</button>
       </div>
 
+      <div class="ai-options">
+        <label class="ai-toggle">
+          <input id="aiEnabled" type="checkbox" role="switch" aria-describedby="aiNotice aiAvailability" disabled />
+          <span data-i18n="aiMode">AI 增強</span>
+        </label>
+        <p id="aiNotice" data-i18n="aiNotice">開啟後，瀏覽器會將 OCR 文字送往 Cloudflare 分析。可識別的電話、Email、網址與數字會先替換為代碼，姓名、公司與地址文字仍可能傳送。圖片與原始 OCR 留在本機。</p>
+        <p id="aiAvailability" data-i18n="aiUnavailable">這個網站尚未啟用雲端 AI。</p>
+        <label id="aiAccessLabel" class="hidden">
+          <span data-i18n="aiAccessCode">AI 存取碼</span>
+          <input id="aiAccessCode" type="password" autocomplete="off" maxlength="180" />
+        </label>
+      </div>
+
       <div id="progressWrap" class="progress-wrap hidden">
         <div class="progress-head">
-          <span id="progressText" data-i18n="ready">準備中</span>
+          <span id="progressText" role="status">準備中</span>
           <span id="progressPercent">0%</span>
         </div>
-        <div class="progress"><div id="progressBar"></div></div>
+        <div id="batchProgress" class="progress" role="progressbar" aria-labelledby="progressText" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progressBar"></div></div>
       </div>
 
       <div id="previewList" class="preview-list"></div>
@@ -110,6 +125,7 @@
     <span class="paw-pad"></span>
   </div>
 
-  <script src="app.js?v=4.4.0"></script>
+  <script src="ai-config.js?v=5.0.0"></script>
+  <script type="module" src="app.js?v=5.0.0"></script>
 </body>
 </html>
