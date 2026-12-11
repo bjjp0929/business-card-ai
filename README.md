@@ -35,6 +35,12 @@ AI 請求無法使用時會直接保留本機欄位。連線、逾時、存取�
 
 **維持 NT$0 的必要條件是帳號一直使用 Workers Free，且只用本案的免費方案。** Cloudflare 免費額度耗盡時會拒絕請求。若帳號切到 Paid，應先停用本 Worker；程式的請求次數限制不能取代帳號的方案上限。假設每日都可用滿本應用上限，30 天最多發起約 3,000 次 AI 請求。
 
+## 照片校正與版面
+
+選取圖片後可在每張縮圖下開啟「照片校正」。可以旋轉、依序選四角矯正斜拍、加強對比及減輕陰影，或對雙欄名片嘗試分散區塊辨識。結果的「OCR 文字位置與信心」有座標及信心分數，並保留原始 OCR 與獨立的校正版。關鍵欄位由原圖與校正版比對，差異及低信心會標為待人工確認。這些操作在裝置上執行。
+
+已用七張虛構名片比較實際 Tesseract、Workers AI、PaddleOCR 本機 CPU 與瀏覽器 WASM。[照片辨識實測](docs/recognition-benchmark.md)包含完整欄位正確率、漏字、空格、延遲與 Neurons 消耗。雲端讀圖只用於虛構資料的驗證。
+
 ## 測試與比較
 
 `npm test`（Node.js 24+）測試代碼化與還原、未知值和錯誤 JSON、存取控制、Worker HTTP 回應、UTC 分鐘／每日限制、逾時及本機備援。
@@ -86,7 +92,7 @@ python -m http.server 3100 --bind 127.0.0.1 --directory "$stage"
 正式 GitHub Pages 可繼續指向既有分支。在獨立測試站部署（例如另一個 Cloudflare Pages 專案），避免調整現有 repository 的 Pages 來源。
 
 1. 用 Cloudflare 帳號登入 `npx wrangler@4.172.1 login`。在控制台確認 Workers 方案為 **Free**。Workers AI 走原生 binding，無需建立 AI API Key。
-2. 建立測試靜態站，只上傳 `index.html`、`styles.css`、`app.js`、`ai.js`、`ai-config.js`、`card-parser.js`、`card-spacing.js`、`excel-export.js` 與 `camcard-template.xlsx`。保持端點空白可先測本機功能。設定 `worker/wrangler.toml` 的 `ALLOWED_ORIGIN` 為測試站的確切 origin（例如 `https://your-staging.pages.dev`，沒有路徑和結尾斜線）。保持 `ENABLE_CLOUD_AI = "false"`。
+2. 建立測試靜態站，只上傳 `index.html`、`styles.css`、`app.js`、`ai.js`、`ai-config.js`、`card-parser.js`、`card-spacing.js`、`image-dialog.js`、`ocr-image.js`、`ocr-layout.js`、`excel-export.js` 與 `camcard-template.xlsx`。保持端點空白可先測本機功能。設定 `worker/wrangler.toml` 的 `ALLOWED_ORIGIN` 為測試站的確切 origin（例如 `https://your-staging.pages.dev`，沒有路徑和結尾斜線）。保持 `ENABLE_CLOUD_AI = "false"`。
 3. 先執行 `npx wrangler@4.172.1 deploy --dry-run --config worker/wrangler.toml`，再移除 `--dry-run` 部署獨立的測試 Worker。
 4. 生成高熵的隨機存取碼，例如用 `openssl rand -hex 32`，在 `npx wrangler@4.172.1 secret put AI_ACCESS_CODE --config worker/wrangler.toml` 的提示中貼上。只給核准的測試者。此碼是 Worker 的存取憑證，外洩時應旋轉。
 5. 測試環境先使用虛構名片。將 `ENABLE_CLOUD_AI` 改成 `"true"` 後重新部署 Worker。把 `ai-config.js` 的端點改為實際 Worker HTTPS 位址（完整路徑為 `/api/enhance`），更新測試靜態站。瀏覽器重新載入後手動打開 AI 並輸入存取碼。比較啟用及關閉後的欄位、時間、失敗率與 Cloudflare Analytics。

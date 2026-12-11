@@ -50,7 +50,7 @@ const titleRepairs = new Map([
 export function mergeAnswer(local, masked, answer) {
   const { fields: proposed, uncertain } = validateAnswer(answer);
   const row = { ...local };
-  const review = new Set(uncertain);
+  const review = new Set([...(local.review || []),...uncertain]);
   const identityFields = new Set(["name", "company", "companyEnglish"]);
   const neighborsFor = key => ["name", "department", "title"].filter(field => {
     if (field === key || !proposed[field]?.trim() || review.has(field)) return false;
@@ -90,7 +90,7 @@ export function mergeAnswer(local, masked, answer) {
     const neighbors = neighborsFor(key);
     const span = printedSpans(masked.text, value, key === "address")
       .find(match => permitsPrintedSpan(match, neighbors));
-    const originalSpan = identityFields.has(key) && span && printedSpans(local.rawText, value)
+    const originalSpan = identityFields.has(key) && span && printedSpans(local.recognitionText ?? local.rawText, value)
       .find(match => permitsPrintedSpan(match, neighbors));
     const knownTitleRepair = key === "title" && [...titleRepairs].some(([typo, fixed]) =>
       value === fixed && masked.text.split(/\s+/).includes(typo));
@@ -112,7 +112,7 @@ export function mergeAnswer(local, masked, answer) {
       return key === "address" && entry?.kind === "PHONE" ? entry.value : token;
     });
     if ((span || knownTitleRepair) && !restored.match(placeholder) && (key === "address" || !/\d/.test(restored))) {
-      if (key === "address" && isShortenedAddress(local.address,restored,local.rawText)) review.add(key);
+      if (key === "address" && isShortenedAddress(local.address,restored,local.recognitionText ?? local.rawText)) review.add(key);
       else row[key] = restored;
     } else {
       review.add(key);
@@ -133,7 +133,7 @@ export function configuredEndpoint(value) {
 }
 
 export async function enhanceRow(row, endpoint, accessCode, timeout = 8000) {
-  const masked = maskContacts(row.rawText);
+  const masked = maskContacts(row.recognitionText ?? row.rawText);
   if (masked.text.length > maxOcrChars) throw new Error("too_long");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);

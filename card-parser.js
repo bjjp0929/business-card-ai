@@ -41,7 +41,7 @@ export function parseBusinessCard(text, filename) {
   phoneMatches.forEach(p => {
     const digits = p.replace(/\D/g, "");
     if (faxDigits.has(digits)) return;
-    if (/^(886)?09\d{8}$/.test(digits) || /^(82)?10\d{7,8}$/.test(digits)) mobiles.push(p);
+    if (/^(886)?09\d{8}$/.test(digits) || /^(?:010|8210|10)\d{8}$/.test(digits)) mobiles.push(p);
     else phones.push(p);
   });
 

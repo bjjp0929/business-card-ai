@@ -1,9 +1,24 @@
-import { configuredEndpoint, enhanceRow } from "./ai.js?v=5.2.2";
-import { parseBusinessCard } from "./card-parser.js?v=5.2.1";
+import { createImageDialog } from "./image-dialog.js?v=5.3.0";
+import { prepareOcrImage } from "./ocr-image.js?v=5.3.0";
+import { getOcrLayout, preferCorrectedOcr, reviewPhotoFields } from "./ocr-layout.js?v=5.3.0";
+import { configuredEndpoint, enhanceRow } from "./ai.js?v=5.3.0";
+import { parseBusinessCard } from "./card-parser.js?v=5.3.0";
 import { downloadCamCardWorkbook } from "./excel-export.js?v=2";
 
 const translations = {
   "zh-TW": {
+    imageCorrection: "照片校正",
+    cornersHelp: "透視校正可依序點選名片左上、右上、右下、左下四角。原圖會保留。",
+    resetCorners: "清除四角",
+    rotateImage: "旋轉",
+    photoContrast: "加強對比與減弱陰影",
+    photoSparse: "嘗試辨識分散文字區塊",
+    invalidCorners: "請依順序選完整四角，或先清除四角。",
+    cancelImage: "取消",
+    applyImage: "套用",
+    ocrLayout: "OCR 文字位置與信心",
+    correctedOcr: "校正版 OCR",
+    correctionFailed: "照片校正無法套用，使用原圖",
     aiMode: "AI 增強",
     aiNotice: "開啟後會將整理過的 OCR 文字送到 Cloudflare。可識別的電話、Email、網址和數字會換成代碼，姓名、公司與地址文字仍可能傳送。圖片與原始 OCR 留在瀏覽器。",
     aiUnavailable: "這個網站尚未啟用雲端 AI。",
@@ -82,6 +97,18 @@ const translations = {
     }
   },
   ko: {
+    imageCorrection: "사진 보정",
+    cornersHelp: "명함 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래 모서리를 차례대로 누르세요. 원본은 유지됩니다.",
+    resetCorners: "모서리 지우기",
+    rotateImage: "회전",
+    photoContrast: "대비 향상 및 그림자 완화",
+    photoSparse: "분산된 텍스트 블록 인식",
+    invalidCorners: "네 모서리를 순서대로 선택하거나 지워 주세요.",
+    cancelImage: "취소",
+    applyImage: "적용",
+    ocrLayout: "OCR 위치와 신뢰도",
+    correctedOcr: "보정본 OCR",
+    correctionFailed: "사진 보정을 적용할 수 없어 원본을 사용했습니다",
     aiMode: "AI 향상",
     aiNotice: "켜면 가공한 OCR 텍스트를 Cloudflare로 보냅니다. 감지한 전화번호, 이메일, 주소 링크 및 숫자는 코드로 바뀌며 이름·회사·주소의 문자열은 전송될 수 있습니다. 이미지와 OCR 원문은 브라우저에 남습니다.",
     aiUnavailable: "이 사이트에서 클라우드 AI를 준비 중입니다.",
@@ -160,6 +187,18 @@ const translations = {
     }
   },
   en: {
+    imageCorrection: "Photo correction",
+    cornersHelp: "For perspective correction, select the card corners in order: top left, top right, bottom right, bottom left. The original is retained.",
+    resetCorners: "Clear corners",
+    rotateImage: "Rotate",
+    photoContrast: "Increase contrast and reduce shadows",
+    photoSparse: "Try sparse text layout",
+    invalidCorners: "Select all four corners in order or clear them.",
+    cancelImage: "Cancel",
+    applyImage: "Apply",
+    ocrLayout: "OCR positions and confidence",
+    correctedOcr: "Corrected-image OCR",
+    correctionFailed: "Photo correction failed. Used the original.",
     aiMode: "AI enhancement",
     aiNotice: "When enabled, processed OCR text goes to Cloudflare. Detectable phone numbers, email addresses, URLs, and digits become placeholders. Names, companies, and address text may be sent. Images and raw OCR stay in the browser.",
     aiUnavailable: "Cloud AI is unavailable on this site.",
@@ -238,6 +277,18 @@ const translations = {
     }
   },
   ja: {
+    imageCorrection: "画像補正",
+    cornersHelp: "透視補正する場合は左上、右上、右下、左下の順に名刺の四隅を指定します。原画像は保持します。",
+    resetCorners: "四隅をクリア",
+    rotateImage: "回転",
+    photoContrast: "コントラスト強調と影の軽減",
+    photoSparse: "分散した文字ブロックを認識",
+    invalidCorners: "四隅を順に指定するか、クリアしてください。",
+    cancelImage: "キャンセル",
+    applyImage: "適用",
+    ocrLayout: "OCR の位置と信頼度",
+    correctedOcr: "補正画像の OCR",
+    correctionFailed: "画像補正ができなかったため原画像を使用しました",
     aiMode: "AI補助",
     aiNotice: "オンにすると整形したOCRテキストをCloudflareへ送信します。検出できた電話番号、メール、URL、数字はコードに置き換わります。氏名、会社名、住所の文字は送信される場合があります。画像とOCR原文はブラウザーに残ります。",
     aiUnavailable: "このサイトではクラウドAIは準備中です。",
@@ -344,6 +395,7 @@ function applyLanguage(language) {
   });
 
   renderTable();
+  renderPreviews();
 
   renderProgress();
   aiAccessCode.setCustomValidity("");
@@ -381,6 +433,8 @@ let exporting = false;
 let progress;
 let selectedFiles = [];
 let rows = [];
+const photoOptions = new WeakMap();
+const openImageDialog = createImageDialog(t);
 
 fileInput.addEventListener("change", () => addFiles([...fileInput.files]));
 ["dragenter", "dragover"].forEach(name => dropzone.addEventListener(name, e => {
@@ -442,7 +496,13 @@ function renderPreviews() {
       selectedFiles.splice(index, 1);
       renderPreviews();
     });
-    card.append(img, name, btn);
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "photo-edit";
+    edit.textContent = t("imageCorrection");
+    edit.disabled = scanning;
+    edit.addEventListener("click", () => openImageDialog(file,photoOptions.get(file),options => photoOptions.set(file,options)));
+    card.append(img, name, btn, edit);
     previewList.appendChild(card);
   });
   updateControls();
@@ -495,28 +555,45 @@ function setProgress(update) {
   renderProgress();
 }
 
-async function recognizeCard(file, language, logger) {
+async function recognizeCard(file, language, logger, options) {
   let worker;
+  let original;
   let timedOut = false;
   let timer;
   try {
     const recognition = new Promise((resolve, reject) => {
-      Tesseract.createWorker(language, 1, { logger, errorHandler: reject })
+      Tesseract.createWorker(language, 1, { logger, errorHandler: error => original
+        ? resolve({original,selected:original,correctionFailed:true})
+        : reject(error) })
         .then(async active => {
           if (timedOut) {
             await active.terminate();
             return;
           }
           worker = active;
-          resolve(await worker.recognize(file));
+          ({data:original} = await worker.recognize(file));
+          if (!options || !(options.contrast || options.rotation || options.corners.length || options.sparse)) {
+            resolve({original, selected:original});
+            return;
+          }
+          try {
+            const prepared = await prepareOcrImage(file,options);
+            if (timedOut) return;
+            if (options.sparse) await worker.setParameters({tessedit_pageseg_mode:"11"});
+            const {data:corrected} = await worker.recognize(prepared);
+            resolve({original,corrected,selected:preferCorrectedOcr(original,corrected)?corrected:original});
+          } catch {
+            resolve({original,selected:original,correctionFailed:true});
+          }
         }).catch(reject);
     });
     return await Promise.race([
       recognition,
-      new Promise((_, reject) => {
+      new Promise((resolve, reject) => {
         timer = setTimeout(() => {
           timedOut = true;
-          reject(new Error("ocrTimeout"));
+          if (original) resolve({original,selected:original,correctionFailed:true});
+          else reject(new Error("ocrTimeout"));
         }, 120000);
       })
     ]);
@@ -551,14 +628,24 @@ async function scanAll() {
 
     let row;
     try {
-      const { data } = await recognizeCard(file, language, message => {
+      const recognition = await recognizeCard(file, language, message => {
         if (message.status !== "recognizing text") return;
         const next = percent(Math.max(0, Math.min(1, message.progress || 0)) * (useAi ? 0.8 : 1));
         if (next > progress.percent) setProgress({ percent: next });
-      });
-      row = parseBusinessCard(data.text, filename);
-      row.rawText = data.text;
-      row.status = data.text.trim() ? "localComplete" : "failed";
+      },photoOptions.get(file));
+      const {original,corrected,selected} = recognition;
+      row = parseBusinessCard(selected.text, filename);
+      row.rawText = original.text;
+      row.layout = getOcrLayout(selected);
+      let comparison = row;
+      if (corrected) {
+        row.correctedText = corrected.text;
+        row.recognitionText = selected.text;
+        comparison = parseBusinessCard((selected===original?corrected:original).text,filename);
+      }
+      row.review = reviewPhotoFields(row,comparison,row.layout);
+      row.status = selected.text.trim() ? "localComplete" : "failed";
+      if (recognition.correctionFailed) row.reason = "correctionFailed";
       if (row.status === "failed") row.reason = "emptyOcr";
     } catch (error) {
       const reason = error?.message === "ocrTimeout" ? "ocrTimeout" : "ocrError";
@@ -723,6 +810,7 @@ function renderTable() {
           td.append(note);
         }
 
+        if (key === "rawText" && row.layout?.length) td.append(renderOcrLayout(row));
         if (key === "filename") {
           const status = document.createElement("div");
           status.className = "row-status";
@@ -789,6 +877,32 @@ function renderTable() {
 
   countBadge.textContent = t("count")(rows.length);
   updateControls();
+}
+
+function renderOcrLayout(row) {
+  const details = document.createElement("details");
+  details.className = "ocr-line-details";
+  const caption = document.createElement("summary");
+  caption.textContent = t("ocrLayout");
+  const list = document.createElement("ul");
+  for (const item of row.layout) {
+    const line = document.createElement("li");
+    const score = item.confidence == null ? "" : `${Math.round(item.confidence)}%`;
+    const box = item.box ? `(${item.box.x0}, ${item.box.y0})–(${item.box.x1}, ${item.box.y1})` : "";
+    line.textContent = [item.text,score,box].filter(Boolean).join(" · ");
+    list.append(line);
+  }
+  details.append(caption,list);
+  if (row.correctedText) {
+    const label = document.createElement("label");
+    label.textContent = t("correctedOcr");
+    const text = document.createElement("textarea");
+    text.readOnly = true;
+    text.value = row.correctedText;
+    label.append(text);
+    details.append(label);
+  }
+  return details;
 }
 
 function updateRowStatus(element, row) {

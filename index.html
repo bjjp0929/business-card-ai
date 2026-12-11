@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>免費名片辨識器</title>
-  <link rel="stylesheet" href="styles.css?v=5.0.0" />
+  <link rel="stylesheet" href="styles.css?v=5.3.0" />
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
@@ -125,7 +125,32 @@
     <span class="paw-pad"></span>
   </div>
 
+  <dialog id="imageDialog" class="image-dialog" aria-labelledby="imageDialogHeading">
+    <form method="dialog">
+      <h2 id="imageDialogHeading" data-i18n="imageCorrection">照片校正</h2>
+      <p data-i18n="cornersHelp">透視校正可依序點選名片左上、右上、右下、左下四角。原圖會保留。</p>
+      <div class="image-corner-picker">
+        <img id="correctionPhoto" alt="" />
+        <div id="cornerMarkers" aria-hidden="true"></div>
+      </div>
+      <div class="image-correction-controls">
+        <button type="button" id="resetCorners" data-i18n="resetCorners">清除四角</button>
+        <span id="cornerCount" aria-live="polite">0/4</span>
+        <label><span data-i18n="rotateImage">旋轉</span>
+          <select id="photoRotation"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+        </label>
+        <label><input type="checkbox" id="photoContrast" /> <span data-i18n="photoContrast">加強對比與減弱陰影</span></label>
+        <label><input type="checkbox" id="photoSparse" /> <span data-i18n="photoSparse">嘗試辨識分散文字區塊</span></label>
+      </div>
+      <p id="cornerError" role="alert"></p>
+      <div class="image-correction-controls">
+        <button value="cancel" data-i18n="cancelImage">取消</button>
+        <button type="button" id="savePhotoOptions" class="primary" data-i18n="applyImage">套用</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="ai-config.js?v=5.0.0"></script>
-  <script type="module" src="app.js?v=5.2.2"></script>
+  <script type="module" src="app.js?v=5.3.0"></script>
 </body>
 </html>

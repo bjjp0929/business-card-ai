@@ -602,3 +602,17 @@ thead .column-filename, thead .column-name { z-index:7; background:var(--soft); 
   .results-table .column-name { position: static; }
   .controls select { width: 100%; }
 }
+
+.preview-card .photo-edit { position: static; border-radius: 8px; margin: 0 8px 8px; }
+.image-dialog { width: min(680px, calc(100% - 24px)); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+.image-dialog::backdrop { background: rgb(20 19 19 / .62); }
+.image-dialog h2 { margin: 0; }
+.image-corner-picker { position: relative; display: table; margin: 0 auto; }
+.image-corner-picker img { display: block; max-width: 100%; max-height: 50vh; cursor: crosshair; }
+#cornerMarkers { position: absolute; inset: 0; pointer-events: none; }
+#cornerMarkers span { position: absolute; transform: translate(-50%,-50%); background: #7d1c17; color: white; border: 2px solid white; border-radius: 50%; width: 1.6em; text-align: center; }
+.image-correction-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
+#cornerError { color: #7d1c17; }
+.ocr-line-details { padding: 8px; max-width: 39ch; overflow-wrap: anywhere; }
+.ocr-line-details summary { cursor: pointer; font-weight: 600; }
+.ocr-line-details li { margin: 4px 0; }
