@@ -1,4 +1,4 @@
-import { isKnownRole, prepareCardText } from "./card-spacing.js?v=5.2.1";
+import { hasRoleEnding, isKnownRole, isKoreanName, prepareCardText } from "./card-spacing.js?v=5.3.1";
 
 function cleanLines(text) {
   return text
@@ -80,7 +80,7 @@ export function parseBusinessCard(text, filename) {
   const excludedBase = new Set([titleLine, departmentLine, addressLine].filter(Boolean));
 
   function companyScore(line, index) {
-    if (!line || excludedBase.has(line)) return -999;
+    if (!line || excludedBase.has(line) || koreanNameBesideEnglish(line)) return -999;
     if (/\d/.test(line) && !companyKeywords.test(line)) return -8;
 
     let score = 0;
@@ -132,7 +132,7 @@ export function parseBusinessCard(text, filename) {
       .replace(/\s+/g, "");
 
     if (/^[\u4e00-\u9fff]{2,4}$/.test(compact)) return compact;
-    if (/^[가-힣]{2,5}$/.test(compact)) return compact;
+    if (isKoreanName(compact)) return compact;
     if (/^(?=.*[ぁ-ゖァ-ヺ])[\p{Script=Han}ぁ-ゖァ-ヺー]{2,8}$/u.test(compact)) return compact;
     return "";
   }
@@ -148,7 +148,7 @@ export function parseBusinessCard(text, filename) {
       if (!compact.startsWith(title)) continue;
 
       const remainder = compact.slice(title.length);
-      if (/^[가-힣]{2,5}$/.test(remainder)) return remainder;
+      if (isKoreanName(remainder)) return remainder;
     }
 
     return "";
@@ -177,20 +177,32 @@ export function parseBusinessCard(text, filename) {
     return cleaned;
   }
 
-  // 第一優先：從「職稱＋姓名」同一行拆出韓文姓名。
+  function cleanKoreanName(line) {
+    if (companyKeywords.test(line) || hasRoleEnding("title", line) || hasRoleEnding("department", line)) return "";
+    const name = cleanAsianName(line);
+    return isKoreanName(name) ? name : "";
+  }
+
+  function koreanNameBesideEnglish(line) {
+    const koreanFirst = line.match(/^([가-힣 ]+?)[ |｜/·（(]+([A-Za-z].*?)[）)]?$/u);
+    const englishFirst = line.match(/^([A-Za-z].*?)[ |｜/·（(]+([가-힣 ]+?)[）)]?$/u);
+    if (koreanFirst && cleanEnglishName(koreanFirst[2])) return cleanKoreanName(koreanFirst[1]);
+    if (englishFirst && cleanEnglishName(englishFirst[1])) return cleanKoreanName(englishFirst[2]);
+    return "";
+  }
+
   const nameFromTitleLine = extractNameFromTitleLine(titleLine);
+  const nameLines = useful.filter(line => !excludedForName.has(line));
+  const verifiedName = prepared.verified.name || "";
+  const koreanName = (isKoreanName(verifiedName) ? verifiedName : "") ||
+    nameFromTitleLine ||
+    nameLines.map(cleanKoreanName).find(Boolean) ||
+    nameLines.map(koreanNameBesideEnglish).find(Boolean);
 
-  // 第二優先：辨識被 OCR 插入空格的中文／韓文姓名。
-  const asianNameCandidates = useful
-    .filter(line => !excludedForName.has(line))
-    .map(line => cleanAsianName(line))
-    .filter(Boolean);
+  const asianName = nameLines.map(cleanAsianName)
+    .find(candidate => candidate && !isKoreanName(candidate));
 
-  // 第三優先：英文姓名，並清除逗號及學位後綴。
-  const englishNameCandidates = useful
-    .filter(line => !excludedForName.has(line))
-    .map(line => cleanEnglishName(line))
-    .filter(Boolean);
+  const englishName = nameLines.map(cleanEnglishName).find(Boolean);
 
   const isBusinessRole = (line) => isKnownRole("title", line) || isKnownRole("department", line);
 
@@ -220,9 +232,9 @@ export function parseBusinessCard(text, filename) {
     .sort((a, b) => b.score - a.score);
 
   const name =
-    nameFromTitleLine ||
-    asianNameCandidates[0] ||
-    englishNameCandidates[0] ||
+    koreanName ||
+    asianName ||
+    englishName ||
     (
       generalNameCandidates.length && generalNameCandidates[0].score >= 4
         ? generalNameCandidates[0].cleaned

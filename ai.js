@@ -1,4 +1,4 @@
-import { hasRoleEnding, isShortenedAddress, normalizeContactSpacing, normalizeRoleSpacing, permitsPrintedSpan, printedSpans } from "./card-spacing.js?v=5.2.1";
+import { hasRoleEnding, isKoreanName, isShortenedAddress, normalizeContactSpacing, normalizeRoleSpacing, permitsPrintedSpan, printedSpans } from "./card-spacing.js?v=5.3.1";
 
 export const fields = [
   "name", "mobile", "phone", "fax", "email", "company", "department", "title",
@@ -66,6 +66,10 @@ export function mergeAnswer(local, masked, answer) {
       continue;
     }
     if (review.has(key)) continue;
+    if (key === "name" && isKoreanName(local.name || "") && !isKoreanName(value)) {
+      review.add(key);
+      continue;
+    }
     if (local.spacingVerified?.includes(key)) {
       // Preserve the explicit role split or unambiguous name spacing computed locally.
       if (value.replace(/\s/gu,"") !== local[key].replace(/\s/gu,"")) review.add(key);

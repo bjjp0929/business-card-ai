@@ -86,6 +86,10 @@ export function hasRoleEnding(field, value) {
   return /^.{2,}(?:팀장|부장|실장|센터장|책임자|연구원|위원|고문|대표|部長|課長|主任|經理|顧問|Manager|Director|Officer|Engineer|Consultant)$/iu.test(key);
 }
 
+export function isKoreanName(value) {
+  return /^[가-힣]{2,5}$/u.test(value.replace(/\s/gu, ""));
+}
+
 function splitKoreanRoles(line) {
   if (!/^[가-힣\s|/:：]+$/u.test(line) || /주\s*식\s*회\s*사|법\s*인/u.test(line)) return null;
   const joined = line.replace(/[\s|/:：]/gu, "");

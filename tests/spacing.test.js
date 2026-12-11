@@ -77,3 +77,20 @@ test("AI respects locally confirmed spacing for short Han and Hangul names",()=>
   assert.equal(result.name,"林曉星");
   assert.equal(result.rawText,raw);
 });
+
+test("recognized Korean names take priority over other printed names", () => {
+  const variants = [
+    "尹星河\nGaram Yun\n윤 가 람",
+    "Garam Yun (윤가람)",
+    "윤가람 | Garam Yun",
+    "尹星河\n해외영업팀과장윤가람"
+  ];
+  for (const names of variants) {
+    const raw = `별빛테크 주식회사\n${names}\ngaram@example.test`;
+    const row = parseBusinessCard(raw, "fiction.png");
+    assert.equal(row.name, "윤가람", names);
+    const result = mergeAnswer(row, maskContacts(raw), proposal({ name: "Garam Yun" }));
+    assert.equal(result.name, "윤가람", names);
+  }
+  assert.equal(parseBusinessCard("별빛테크 주식회사\nGaram Yun", "fiction.png").name, "Garam Yun");
+});

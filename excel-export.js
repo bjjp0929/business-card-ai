@@ -22,7 +22,6 @@ function importValues(row) {
   });
   const [website = "", ...otherWebsites] = (row.website || "").split(/\s+\/\s+/).filter(Boolean);
   addNote("其他網址", otherWebsites.join(" / "));
-  if (row.rawText) notes.push(`原始辨識文字：\n${row.rawText}`);
 
   return [
     row.name, "", "", row.company, row.department, row.title,

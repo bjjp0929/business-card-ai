@@ -1,9 +1,9 @@
 import { createImageDialog } from "./image-dialog.js?v=5.3.0";
 import { prepareOcrImage } from "./ocr-image.js?v=5.3.0";
 import { getOcrLayout, preferCorrectedOcr, reviewPhotoFields } from "./ocr-layout.js?v=5.3.0";
-import { configuredEndpoint, enhanceRow } from "./ai.js?v=5.3.0";
-import { parseBusinessCard } from "./card-parser.js?v=5.3.0";
-import { downloadCamCardWorkbook } from "./excel-export.js?v=2";
+import { configuredEndpoint, enhanceRow } from "./ai.js?v=5.3.1";
+import { parseBusinessCard } from "./card-parser.js?v=5.3.1";
+import { downloadCamCardWorkbook } from "./excel-export.js?v=3";
 
 const translations = {
   "zh-TW": {
