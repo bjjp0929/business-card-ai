@@ -35,6 +35,14 @@ AI 請求無法使用時會直接保留本機欄位。連線、逾時、存取�
 
 **維持 NT$0 的必要條件是帳號一直使用 Workers Free，且只用本案的免費方案。** Cloudflare 免費額度耗盡時會拒絕請求。若帳號切到 Paid，應先停用本 Worker；程式的請求次數限制不能取代帳號的方案上限。假設每日都可用滿本應用上限，30 天最多發起約 3,000 次 AI 請求。
 
+## Vision 比較頁
+
+[Beta 的 Vision 比較頁](https://business-card-ai-staging.fionlin.workers.dev/vision-lab)使用既有 AI 存取碼。同一張虛構名片同時跑本機 Tesseract＋GPT-OSS 20B、Gemma 4 Vision 直讀，及重用 Gemma 回應的本機交叉驗證。AI 推論失敗時可看本機結果及失敗原因。交叉驗證缺乏本機佐證時會將欄位留空並標示待確認，仍可對照獨立的 Gemma 欄位和兩份原文。
+
+`/api/vision-demo` 僅接受固定的虛構樣本 ID。Worker 從 `ASSETS` 綁定取得預設 PNG，再送給 Workers AI。一般辨識仍用 `/api/enhance` 的遮罩文字。比較頁沒有上傳真實名片或自訂圖片的功能。日常使用真實圖片前需另行核准完整圖片傳輸。Gemma 呼叫設定 `store: false`，也未使用 AI Gateway 或內容持久化。Cloudflare 的無狀態推論政策包含法律及安全例外，並可能保留營運中繼資料。 [Workers AI 資料政策](https://developers.cloudflare.com/workers-ai/platform/data-usage/)
+
+重建測試站時，將 `vision-lab.html`、`vision-lab.css`、`vision-lab.js`、`vision-compare.js`、`vision-cases.js` 和 `tests/vision-fixtures/vision-*.png` 直接放到既有靜態網站根目錄。Worker 靜態資產設定需有 `binding = "ASSETS"` 和 `run_worker_first = ["/api/*"]`。沿用 `AI`、`AI_BUDGET`、`AI_ACCESS_CODE` 和現有來源控制。兩條 API 共用每分鐘 8 次和每日 100 次請求的限制。每次三欄比較共使用兩次模型請求，混合欄重用同一次 Vision 推論。帳號的每日免費 Neurons 額度仍由所有服務共用。 [Workers AI 定價](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
 ## 照片校正與版面
 
 選取圖片後可在每張縮圖下開啟「照片校正」。可以旋轉、依序選四角矯正斜拍、加強對比及減輕陰影，或對雙欄名片嘗試分散區塊辨識。結果的「OCR 文字位置與信心」有座標及信心分數，並保留原始 OCR 與獨立的校正版。關鍵欄位由原圖與校正版比對，差異及低信心會標為待人工確認。這些操作在裝置上執行。

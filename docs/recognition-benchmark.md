@@ -40,3 +40,19 @@
 - PP-OCRv5 本機使用官方 mobile 偵測／韓文辨識模型，混排個案另使用官方多語模型。原型約 2.2 秒初始化韓文模型，混排模型另約 0.49 秒。瀏覽器使用官方 PaddleOCR.js 0.4.2、ONNX Runtime Web 與 Web Worker，在 Chromium 的 WASM 路徑通過實測，模型與程式皆自同源取得，所有網路請求都是 GET。原型首次用到約 63 MiB 的未壓縮資產，測試裝置初始化約 3.2 秒，低階手機尚待實測，Beta 日常載入維持現有依賴。PaddleOCR-VL 文件提供本機 CPU 路徑，本輪尚未實跑該模型，未列其準確率、速度或瀏覽器可行性。 [PP-OCRv5](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html) · [瀏覽器部署](https://www.paddleocr.ai/latest/en/version3.x/inference_deployment/cross_platform/browser.html) · [PaddleOCR-VL](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/PaddleOCR-VL.html)
 - 未來若獲准使用真實照片，優先採 Gemma + 本機 OCR 交叉核對，保留原始逐字稿，姓名、電話與 Email 要有獨立的本機證據，否則留空或送人工確認。先接上照片的明確同意與留存保護，再開放。現有 Beta 沒有圖片上傳端點，僅測試工具向 Cloudflare 送過虛構原圖。正式圖片會帶有整張名片內容，無法沿用已核准的 OCR 文字遮罩。Cloudflare 表明標準無狀態 Workers AI 推論不使用內容訓練且不保留內容，安全與法律例外及營運中繼資料仍適用。啟用時應明確設定 `store: false`，並避免 AI Gateway 內容日誌、快取與任何內容儲存。 [Gemma 4](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) · [Workers AI 資料政策](https://developers.cloudflare.com/workers-ai/platform/data-usage/)
 - 本機照片校正消耗 0 Neurons。若用此次小樣本估算，100 張 Vision 約 677 Neurons；實際費用受解析度與輸出長度影響。帳號共用免費額度為 10,000 Neurons／UTC 日，現有 Beta 每分鐘 8 次、每日 100 次的文字請求控制仍適用。未來圖片流程需額外限制圖像大小、輸出 token，並在呼叫前預留用量；請求數無法保證整個帳號不超額。 [Cloudflare 免費額度](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
+## 上線的 Vision 比較頁
+
+使用實際 staging API 重新比較同一批虛構圖片，加入韓英姓名並列的白底黑字名片，共八張。對照答案列於 `tests/vision-fixtures/expected.json`。混合流程只用 Tesseract 原圖 OCR 佐證，回應由同一次 Gemma 呼叫提供。 [Beta 比較頁](https://business-card-ai-staging.fionlin.workers.dev/vision-lab)
+
+| 模式 | 完整韓文姓名 | 姓名字元正確率 | 韓文空格 F1 | 部門 | 職稱 | 平均秒／張 | 回報的 Neurons |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Tesseract＋GPT-OSS 20B | 4/8 | 36% | 100% | 4/7 | 7/7 | 3.04 | 87.67（7 筆有回報） |
+| Gemma 4 Vision 直讀 | 8/8 | 100% | 100% | 6/7 | 7/7 | 13.28 | 55.88（8 筆） |
+| Gemma＋Tesseract 交叉核對 | 5/8 | 60% | 100% | 5/7 | 7/7 | 13.28 | 重用 Vision |
+
+姓名字元正確率使用 25 個參考字元，計算一減去不計空格的總編輯距離比率，空白按漏字計。空格 F1 在韓文姓名、部門、職稱的對齊字元邊界計算，測資只有兩個應保留的空格。正常分隔和缺空格的跨欄位分割也反映於各欄位精確命中。部門和職稱包含混排樣本，兩欄均按整欄比對。日期為 2026-12-11 UTC。七張文字 AI 成功，一張混排在雲端回應無效後使用本機結果，未取得該筆 Neurons。
+
+兩張標準白底黑字名片三種流程都選對韓文姓名。韓文小字樣本中，直讀與混合流程讀出完整的 `박민준`、`연구개발팀` 與 `수석 연구원`。混合流程在混排、低對比與斜拍的三個姓名因缺乏 Tesseract 佐證而留空。Gemma 將混排卡的 `国際営業部` 轉成不同字形，混合流程也列為待確認。新 Worker 使用 Gemma 的 `chat_template_kwargs.enable_thinking: false`，修正首輪長推理耗盡輸出而沒有欄位的情況。調整後八張均回傳有效欄位，單張耗時約 2.2 到 42.1 秒，仍有長尾延遲。
+
+以這批有效回應平均推估，單用 Vision 每天 30 張約 210 Neurons。若每張跑完整三欄比較，會用 60 次模型請求，混合欄重用 Vision。Beta 的每分鐘 8 次、每日 100 次配額由兩條 API 共用，整個 Cloudflare 帳號的免費額度為每日 10,000 Neurons。圖片仍只取自八張內建虛構樣本，真實名片的圖片上傳需要另外核准。 [Workers AI 額度](https://developers.cloudflare.com/workers-ai/platform/pricing/)

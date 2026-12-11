@@ -1,3 +1,4 @@
+import { isVisionCase, runVision } from "./vision.js";
 import { fields, maskContacts, maxOcrChars, maxOutputTokens, validateAnswer } from "../ai.js";
 
 export const model = "@cf/openai/gpt-oss-20b";
@@ -45,7 +46,7 @@ async function authorized(header, secret) {
   return crypto.subtle.verify("HMAC", key, signature, message);
 }
 
-async function readText(request) {
+async function readBody(request) {
   const reader = request.body?.getReader();
   if (!reader) return "";
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -62,15 +63,16 @@ async function readText(request) {
       }
       text += decoder.decode(value, { stream: true });
     }
-    const body = JSON.parse(text + decoder.decode());
-    if (!body || typeof body.text !== "string" || !body.text.trim() ||
-        body.text.length > maxOcrChars || Object.keys(body).length !== 1) return "";
-    const withoutTokens = body.text.replace(/CARD(?:EMAIL|PHONE|WEB)\d+/g, "[MASKED]");
-    if (maskContacts(withoutTokens).contacts.size) return "";
-    return body.text;
+    return JSON.parse(text + decoder.decode());
   } finally {
     reader.releaseLock();
   }
+}
+
+function maskedText(body) {
+  if (typeof body?.text !== "string" || !body.text.trim() || body.text.length > maxOcrChars) return "";
+  const withoutTokens = body.text.replace(/CARD(?:EMAIL|PHONE|WEB)\d+/g, "[MASKED]");
+  return maskContacts(withoutTokens).contacts.size ? "" : body.text;
 }
 
 export function readAnswer(output) {
@@ -88,13 +90,16 @@ export async function runModel(ai, text) {
     max_tokens: maxOutputTokens,
     temperature: 0
   });
-  return readAnswer(output);
+  const { fields, uncertain } = readAnswer(output);
+  return { fields, uncertain, neurons: output.usage?.neurons ?? null };
 }
 
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin");
-    if (!origin || origin !== env.ALLOWED_ORIGIN || new URL(request.url).pathname !== "/api/enhance") {
+    const path = new URL(request.url).pathname;
+    const vision = path === "/api/vision-demo" && Boolean(env.ASSETS);
+    if (!origin || origin !== env.ALLOWED_ORIGIN || (!vision && path !== "/api/enhance")) {
       return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
     }
     if (request.method === "OPTIONS") {
@@ -119,7 +124,10 @@ export default {
     }
     let text;
     try {
-      text = await readText(request);
+      const body = await readBody(request);
+      if (body && Object.keys(body).length === 1) {
+        text = vision ? (isVisionCase(body.fixture) ? body.fixture : "") : maskedText(body);
+      }
     } catch {
       return json({ error: "request" }, 400, origin);
     }
@@ -136,10 +144,10 @@ export default {
     let timer;
     try {
       const answer = await Promise.race([
-        runModel(env.AI, text),
-        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 7000); })
+        vision ? runVision(env, request, text) : runModel(env.AI, text),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), vision ? 95000 : 7000); })
       ]);
-      return json({ fields: answer.fields, uncertain: answer.uncertain }, 200, origin);
+      return json(answer, 200, origin);
     } catch (error) {
       const quota = /\b(3036|3040|429)\b|rate limit|neurons/i.test(String(error?.message ?? ""));
       const status = quota || error?.status === 429 ? 429 : error?.message === "timeout" ? 504 : 502;

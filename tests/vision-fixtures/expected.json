@@ -1,0 +1,40 @@
+{
+  "kr-clean": {
+    "department": "해외영업팀",
+    "title": "과장",
+    "name": "김지수"
+  },
+  "kr-small": {
+    "name": "박민준",
+    "department": "연구개발팀",
+    "title": "수석 연구원"
+  },
+  "mixed": {
+    "name": "남궁별하",
+    "department": "国際営業部",
+    "title": "Creative Director"
+  },
+  "layout": {
+    "name": "윤가람",
+    "department": "기술기획실",
+    "title": "총괄 책임자"
+  },
+  "low": {
+    "name": "최하윤",
+    "department": "디자인팀",
+    "title": "팀장"
+  },
+  "tilt": {
+    "name": "정하린",
+    "department": "국내영업팀",
+    "title": "대리"
+  },
+  "spacing": {
+    "name": "장서율",
+    "department": "해외영업팀",
+    "title": "과장"
+  },
+  "bilingual": {
+    "name": "윤가람"
+  }
+}
