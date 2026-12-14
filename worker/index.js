@@ -9,7 +9,7 @@ export class AiBudget extends DurableObject {
     this.budget = new UsageBudget(context.storage.sql);
   }
 
-  fetch() {
-    return this.budget.fetch();
+  fetch(request) {
+    return this.budget.fetch(request);
   }
 }

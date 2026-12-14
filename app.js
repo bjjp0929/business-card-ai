@@ -1,3 +1,4 @@
+import { fetchVisionUsage, recognizeWithVision } from "./vision-client.js?v=1";
 import { createImageDialog } from "./image-dialog.js?v=5.3.0";
 import { prepareOcrImage } from "./ocr-image.js?v=5.3.0";
 import { getOcrLayout, preferCorrectedOcr, reviewPhotoFields } from "./ocr-layout.js?v=5.3.0";
@@ -369,11 +370,70 @@ const translations = {
 };
 
 const uiLanguageButtons = [...document.querySelectorAll(".language-flag")];
+const visionTranslations = {
+  "zh-TW": {
+    visionPrivacy: "未開啟 Vision 時，圖片只在此裝置辨識。",
+    visionMode: "Gemma 4 Vision 直接讀圖",
+    visionNotice: "啟用後，所選批次的名片卡面會傳至 Cloudflare Workers AI，可能包含姓名與聯絡資訊。圖片會在瀏覽器移除檔案中繼資料。本站不儲存圖片或辨識內容，Cloudflare 標準推論採零內容留存，有安全與法律例外。",
+    visionConsent: "我已閱讀告知，同意將本批次所選名片圖片傳至 Cloudflare。",
+    consent: "請先同意本批次圖片傳輸",
+    image_format: "圖片無法處理或格式不支援",
+    burst: "AI 短時間請求過多",
+    visionTranscript: "Gemma 影像辨識原文",
+    visionUsageButton: "查詢 AI 用量",
+    freeUnknown: "帳號每日免費額度 10,000 Neurons，帳號共用剩餘值無法精確取得。",
+    usageUnknown: "目前無法取得 Staging 用量。",
+    usageToday: (date, neurons, metered, left) => `${date} UTC · Staging 已回報 ${neurons} Neurons（${metered} 筆） · Staging 今日剩 ${left}/100 次請求`
+  },
+  ko: {
+    visionPrivacy: "Vision을 끄면 이미지는 이 기기에서만 처리됩니다.",
+    visionMode: "Gemma 4 Vision으로 이미지 인식",
+    visionNotice: "선택한 명함 이미지를 Cloudflare Workers AI로 전송합니다. 이름과 연락처가 포함될 수 있습니다. 브라우저에서 파일 메타데이터를 제거합니다. 이 사이트는 이미지와 결과를 저장하지 않습니다. Cloudflare의 표준 추론에는 콘텐츠 보존이 없으나 안전 및 법적 예외가 있습니다.",
+    visionConsent: "안내를 읽었으며 선택한 명함 이미지를 Cloudflare에 전송하는 데 동의합니다.",
+    consent: "전송에 동의해 주세요",
+    image_format: "지원되지 않거나 읽을 수 없는 이미지",
+    burst: "짧은 시간에 요청이 너무 많습니다",
+    visionTranscript: "Gemma 인식 원문",
+    visionUsageButton: "AI 사용량 조회",
+    freeUnknown: "계정 공용 일일 무료 한도는 10,000 Neurons입니다. 정확한 잔여량은 확인할 수 없습니다.",
+    usageUnknown: "Staging 사용량을 확인할 수 없습니다.",
+    usageToday: (date, neurons, metered, left) => `${date} UTC · Staging ${neurons} Neurons (${metered}건) · 남은 요청 ${left}/100`
+  },
+  en: {
+    visionPrivacy: "With Vision off, images are recognized only on this device.",
+    visionMode: "Gemma 4 Vision image recognition",
+    visionNotice: "The selected cards are sent to Cloudflare Workers AI and may contain names and contact details. The browser removes file metadata. This site does not store images or results. Cloudflare standard inference has zero content retention, with safety and legal exceptions.",
+    visionConsent: "I have read the notice and consent to sending this batch to Cloudflare.",
+    consent: "Accept the image transfer for this batch first",
+    image_format: "Unsupported or unreadable image",
+    burst: "AI request rate limit reached",
+    visionTranscript: "Gemma image transcript",
+    visionUsageButton: "Check AI usage",
+    freeUnknown: "The daily account allowance is 10,000 Neurons. The exact shared account balance is unavailable.",
+    usageUnknown: "Staging usage is currently unavailable.",
+    usageToday: (date, neurons, metered, left) => `${date} UTC · Staging reported ${neurons} Neurons (${metered} calls) · ${left}/100 staging daily requests left`
+  },
+  ja: {
+    visionPrivacy: "Vision がオフの場合、画像はこの端末内で認識します。",
+    visionMode: "Gemma 4 Vision 画像認識",
+    visionNotice: "選択した名刺画像を Cloudflare Workers AI に送信します。氏名と連絡先が含まれることがあります。ブラウザーでファイルのメタデータを削除します。本サイトは画像や結果を保存しません。Cloudflare の標準推論ではコンテンツを保持しませんが、安全上・法的な例外があります。",
+    visionConsent: "説明を読み、今回選択した名刺画像を Cloudflare に送信することに同意します。",
+    consent: "今回の画像送信に同意してください",
+    image_format: "未対応または読み取れない画像",
+    burst: "短時間のリクエスト上限に達しました",
+    visionTranscript: "Gemma 画像認識の原文",
+    visionUsageButton: "AI 利用量を確認",
+    freeUnknown: "アカウント共通の無料枠は 1 日 10,000 Neurons です。正確な残量は取得できません。",
+    usageUnknown: "Staging の利用量を取得できません。",
+    usageToday: (date, neurons, metered, left) => `${date} UTC · Staging ${neurons} Neurons（${metered} 件） · 残りリクエスト ${left}/100`
+  }
+};
+
 const languageSwitcher = document.querySelector(".language-switcher");
 let currentUiLanguage = localStorage.getItem("businessCardUiLanguage") || "zh-TW";
 
 function t(key) {
-  return translations[currentUiLanguage][key];
+  return visionTranslations[currentUiLanguage]?.[key] ?? translations[currentUiLanguage][key];
 }
 
 function applyLanguage(language) {
@@ -390,7 +450,7 @@ function applyLanguage(language) {
 
   document.querySelectorAll("[data-i18n]").forEach((element) => {
     const key = element.dataset.i18n;
-    const value = t(key);
+    const value = t(key === "privacy" && useVision ? "visionPrivacy" : key);
     if (typeof value === "string") element.textContent = value;
   });
 
@@ -398,6 +458,7 @@ function applyLanguage(language) {
   renderPreviews();
 
   renderProgress();
+  renderUsage();
   aiAccessCode.setCustomValidity("");
 }
 
@@ -426,6 +487,17 @@ const aiEnabled = document.getElementById("aiEnabled");
 const aiAccessLabel = document.getElementById("aiAccessLabel");
 const aiAccessCode = document.getElementById("aiAccessCode");
 const endpoint = configuredEndpoint(globalThis.businessCardAiEndpoint);
+const useVision = globalThis.businessCardVision === true && Boolean(endpoint);
+const consent = document.getElementById("visionConsent");
+const consentBox = document.getElementById("visionConsentBox");
+const usagePanel = document.getElementById("visionUsage");
+let visionUsage;
+document.getElementById("visionMode").classList.toggle("hidden", !useVision);
+document.getElementById("aiTextMode").classList.toggle("hidden", useVision);
+document.getElementById("aiNotice").classList.toggle("hidden", useVision);
+document.getElementById("visionNotice").classList.toggle("hidden", !useVision);
+usagePanel.classList.toggle("hidden", !useVision);
+document.getElementById("visionUsageButton").addEventListener("click", () => refreshUsage(aiAccessCode.value.trim()));
 document.getElementById("aiAvailability").classList.toggle("hidden", Boolean(endpoint));
 
 let scanning = false;
@@ -456,6 +528,8 @@ function getDisplayFilename(originalName) {
 
 function addFiles(files) {
   if (scanning) return;
+  consent.checked = false;
+  consent.setCustomValidity("");
   const seen = new Set(selectedFiles.map(f => `${f.name}-${f.size}-${f.lastModified}`));
 
   files.forEach(file => {
@@ -494,6 +568,7 @@ function renderPreviews() {
     btn.disabled = scanning;
     btn.addEventListener("click", () => {
       selectedFiles.splice(index, 1);
+      consent.checked = false;
       renderPreviews();
     });
     const edit = document.createElement("button");
@@ -508,6 +583,20 @@ function renderPreviews() {
   updateControls();
 }
 
+function renderUsage() {
+  if (!useVision) return;
+  const output = document.getElementById("visionUsageValue");
+  output.textContent = visionUsage ? t("usageToday")(visionUsage.utcDate, visionUsage.neurons.toFixed(2),
+    visionUsage.metered, visionUsage.remainingRequests) : t("usageUnknown");
+}
+
+async function refreshUsage(code) {
+  if (!useVision || !code) return;
+  try { visionUsage = await fetchVisionUsage(code); }
+  catch { visionUsage = null; }
+  renderUsage();
+}
+
 function updateControls() {
   fileInput.disabled = scanning;
   languageSelect.disabled = scanning;
@@ -516,20 +605,29 @@ function updateControls() {
   exportBtn.disabled = scanning || exporting || rows.length === 0;
   aiEnabled.disabled = scanning || !endpoint;
   aiAccessCode.disabled = scanning;
+  consent.disabled = scanning;
+  consentBox.classList.toggle("hidden", !useVision || !aiEnabled.checked);
+  document.getElementById("visionUsageButton").disabled = scanning || !aiAccessCode.value.trim();
   aiAccessLabel.classList.toggle("hidden", !aiEnabled.checked);
 }
 
 aiEnabled.addEventListener("change", () => {
-  if (!aiEnabled.checked) aiAccessCode.value = "";
+  if (!aiEnabled.checked) { aiAccessCode.value = ""; consent.checked = false; }
+  consent.setCustomValidity("");
   aiAccessCode.setCustomValidity("");
   updateControls();
 });
-aiAccessCode.addEventListener("input", () => aiAccessCode.setCustomValidity(""));
+aiAccessCode.addEventListener("input", () => {
+  aiAccessCode.setCustomValidity("");
+  updateControls();
+});
+consent.addEventListener("change", () => consent.setCustomValidity(""));
 
 scanBtn.addEventListener("click", scanAll);
 clearBtn.addEventListener("click", () => {
   selectedFiles = [];
   rows = [];
+  consent.checked = false;
   fileInput.value = "";
   progress = undefined;
   renderProgress();
@@ -613,6 +711,12 @@ async function scanAll() {
     return;
   }
 
+  if (useAi && useVision && !consent.checked) {
+    consent.setCustomValidity(t("consent"));
+    consent.reportValidity();
+    return;
+  }
+
   scanning = true;
   const files = [...selectedFiles];
   const language = languageSelect.value;
@@ -627,6 +731,25 @@ async function scanAll() {
     setProgress({ stage: "ocrRunning", count: index + 1, total: files.length, filename, percent: percent(0) });
 
     let row;
+    let visionFailure;
+    if (useAi && useVision) {
+      visionFailure = skipAi;
+      if (!skipAi) {
+        setProgress({ stage: "aiRunning" });
+        try {
+          const result = await recognizeWithVision(file, filename, code);
+          rows.push({ ...result, status: "aiComplete" });
+          renderTable();
+          setProgress({ percent: percent(1) });
+          continue;
+        } catch (error) {
+          const reasons = ["unavailable", "access", "limit", "timeout", "provider", "too_long", "image_format", "burst", "consent"];
+          visionFailure = reasons.includes(error.message) ? error.message : "provider";
+          if (["access","limit","unavailable","consent"].includes(visionFailure)) skipAi = visionFailure;
+        }
+      }
+      setProgress({ stage: "ocrRunning" });
+    }
     try {
       const recognition = await recognizeCard(file, language, message => {
         if (message.status !== "recognizing text") return;
@@ -652,7 +775,12 @@ async function scanAll() {
       row = { ...parseBusinessCard("", filename), status: "failed", reason };
     }
 
-    if (useAi && row.status !== "failed") {
+    if (visionFailure && row.status !== "failed") {
+      row.status = "localFallback";
+      row.reason = visionFailure;
+    }
+
+    if (useAi && !useVision && row.status !== "failed") {
       if (skipAi) {
         row.status = "localFallback";
         row.reason = skipAi;
@@ -676,6 +804,10 @@ async function scanAll() {
   }
 
   scanning = false;
+  if (useAi && useVision) {
+    consent.checked = false;
+    void refreshUsage(code);
+  }
   renderPreviews();
   renderTable();
   refreshSummary();
@@ -810,6 +942,11 @@ function renderTable() {
           td.append(note);
         }
 
+        if (key === "rawText" && row.vision) {
+          const source = document.createElement("small");
+          source.textContent = t("visionTranscript");
+          td.append(source);
+        }
         if (key === "rawText" && row.layout?.length) td.append(renderOcrLayout(row));
         if (key === "filename") {
           const status = document.createElement("div");

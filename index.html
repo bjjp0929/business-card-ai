@@ -54,7 +54,8 @@
       <div class="ai-options">
         <label class="ai-toggle">
           <input id="aiEnabled" type="checkbox" role="switch" aria-describedby="aiNotice aiAvailability" disabled />
-          <span data-i18n="aiMode">AI 增強</span>
+          <span id="aiTextMode" data-i18n="aiMode">AI 增強</span>
+          <span id="visionMode" class="hidden" data-i18n="visionMode">Gemma 4 Vision 直接讀圖</span>
         </label>
         <p id="aiNotice" data-i18n="aiNotice">開啟後，瀏覽器會將 OCR 文字送往 Cloudflare 分析。可識別的電話、Email、網址與數字會先替換為代碼，姓名、公司與地址文字仍可能傳送。圖片與原始 OCR 留在本機。</p>
         <p id="aiAvailability" data-i18n="aiUnavailable">這個網站尚未啟用雲端 AI。</p>
@@ -62,6 +63,13 @@
           <span data-i18n="aiAccessCode">AI 存取碼</span>
           <input id="aiAccessCode" type="password" autocomplete="off" maxlength="180" />
         </label>
+        <p id="visionNotice" class="hidden" data-i18n="visionNotice"></p>
+        <label id="visionConsentBox" class="hidden"><input id="visionConsent" type="checkbox"> <span data-i18n="visionConsent"></span></label>
+        <div id="visionUsage" class="hidden">
+          <button id="visionUsageButton" type="button" data-i18n="visionUsageButton">查詢 AI 用量</button>
+          <p id="visionUsageValue" role="status"></p>
+          <p data-i18n="freeUnknown"></p>
+        </div>
       </div>
 
       <div id="progressWrap" class="progress-wrap hidden">
@@ -151,6 +159,6 @@
   </dialog>
 
   <script src="ai-config.js?v=5.0.0"></script>
-  <script type="module" src="app.js?v=5.3.1"></script>
+  <script type="module" src="app.js?v=5.4.0"></script>
 </body>
 </html>

@@ -43,7 +43,7 @@
 
 ## 上線的 Vision 比較頁
 
-使用實際 staging API 重新比較同一批虛構圖片，加入韓英姓名並列的白底黑字名片，共八張。對照答案列於 `tests/vision-fixtures/expected.json`。混合流程只用 Tesseract 原圖 OCR 佐證，回應由同一次 Gemma 呼叫提供。 [Beta 比較頁](https://business-card-ai-staging.fionlin.workers.dev/vision-lab)
+使用實際 staging API 重新比較同一批虛構圖片，加入韓英姓名並列的白底黑字名片，共八張。對照答案列於 `tests/vision-fixtures/expected.json`。混合流程只用 Tesseract 原圖 OCR 佐證，回應由同一次 Gemma 呼叫提供。比較頁已由 [Beta 日常辨識](https://business-card-ai-staging.fionlin.workers.dev/) 取代。
 
 | 模式 | 完整韓文姓名 | 姓名字元正確率 | 韓文空格 F1 | 部門 | 職稱 | 平均秒／張 | 回報的 Neurons |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -55,4 +55,4 @@
 
 兩張標準白底黑字名片三種流程都選對韓文姓名。韓文小字樣本中，直讀與混合流程讀出完整的 `박민준`、`연구개발팀` 與 `수석 연구원`。混合流程在混排、低對比與斜拍的三個姓名因缺乏 Tesseract 佐證而留空。Gemma 將混排卡的 `国際営業部` 轉成不同字形，混合流程也列為待確認。新 Worker 使用 Gemma 的 `chat_template_kwargs.enable_thinking: false`，修正首輪長推理耗盡輸出而沒有欄位的情況。調整後八張均回傳有效欄位，單張耗時約 2.2 到 42.1 秒，仍有長尾延遲。
 
-以這批有效回應平均推估，單用 Vision 每天 30 張約 210 Neurons。若每張跑完整三欄比較，會用 60 次模型請求，混合欄重用 Vision。Beta 的每分鐘 8 次、每日 100 次配額由兩條 API 共用，整個 Cloudflare 帳號的免費額度為每日 10,000 Neurons。圖片仍只取自八張內建虛構樣本，真實名片的圖片上傳需要另外核准。 [Workers AI 額度](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+以這批有效回應平均推估，單用 Vision 每天 30 張約 210 Neurons。若每張跑完整三欄比較，會用 60 次模型請求，混合欄重用 Vision。Beta 的每分鐘 8 次、每日 100 次配額由兩條 API 共用，整個 Cloudflare 帳號的免費額度為每日 10,000 Neurons。比較測試當時只使用八張內建虛構樣本。 [Workers AI 額度](https://developers.cloudflare.com/workers-ai/platform/pricing/)

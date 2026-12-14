@@ -35,13 +35,15 @@ AI 請求無法使用時會直接保留本機欄位。連線、逾時、存取�
 
 **維持 NT$0 的必要條件是帳號一直使用 Workers Free，且只用本案的免費方案。** Cloudflare 免費額度耗盡時會拒絕請求。若帳號切到 Paid，應先停用本 Worker；程式的請求次數限制不能取代帳號的方案上限。假設每日都可用滿本應用上限，30 天最多發起約 3,000 次 AI 請求。
 
-## Vision 比較頁
+## Staging 的日常名片辨識
 
-[Beta 的 Vision 比較頁](https://business-card-ai-staging.fionlin.workers.dev/vision-lab)使用既有 AI 存取碼。同一張虛構名片同時跑本機 Tesseract＋GPT-OSS 20B、Gemma 4 Vision 直讀，及重用 Gemma 回應的本機交叉驗證。AI 推論失敗時可看本機結果及失敗原因。交叉驗證缺乏本機佐證時會將欄位留空並標示待確認，仍可對照獨立的 Gemma 欄位和兩份原文。
+在 [Beta 首頁](https://business-card-ai-staging.fionlin.workers.dev/) 選擇或拖入名片。啟用 **Gemma 4 Vision 直接讀圖**、輸入原有 AI 存取碼並同意這一批圖片傳輸後即可開始。AI 關閉時完全在裝置上辨識。Vision 失敗時逐張退回本機 OCR。成功時不執行 Tesseract，Vision 的辨識原文與欄位可在網頁校對。匯出維持 24 欄名片全能王格式，OCR 全文只留在畫面供核對。
 
-`/api/vision-demo` 僅接受固定的虛構樣本 ID。Worker 從 `ASSETS` 綁定取得預設 PNG，再送給 Workers AI。一般辨識仍用 `/api/enhance` 的遮罩文字。比較頁沒有上傳真實名片或自訂圖片的功能。日常使用真實圖片前需另行核准完整圖片傳輸。Gemma 呼叫設定 `store: false`，也未使用 AI Gateway 或內容持久化。Cloudflare 的無狀態推論政策包含法律及安全例外，並可能保留營運中繼資料。 [Workers AI 資料政策](https://developers.cloudflare.com/workers-ai/platform/data-usage/)
+瀏覽器重新編碼 JPEG、PNG 或 WebP，移除原檔名與照片中繼資料，長邊最高 2560 px；必要時使用高品質 JPEG。傳輸檔上限 4 MiB。圖片會附帶明確同意信號，Worker 驗證來源、存取碼、格式、大小和配額後，將完整可見卡面直接交給 Workers AI Gemma 4，設定 `store: false`。沒有雲端圖片或辨識內容儲存、AI Gateway、快取或內容日誌。Cloudflare 的標準無狀態推論仍有安全及法律例外，也可能留存營運中繼資料。 [Workers AI 資料政策](https://developers.cloudflare.com/workers-ai/platform/data-usage/)
 
-重建測試站時，將 `vision-lab.html`、`vision-lab.css`、`vision-lab.js`、`vision-compare.js`、`vision-cases.js` 和 `tests/vision-fixtures/vision-*.png` 直接放到既有靜態網站根目錄。Worker 靜態資產設定需有 `binding = "ASSETS"` 和 `run_worker_first = ["/api/*"]`。沿用 `AI`、`AI_BUDGET`、`AI_ACCESS_CODE` 和現有來源控制。兩條 API 共用每分鐘 8 次和每日 100 次請求的限制。每次三欄比較共使用兩次模型請求，混合欄重用同一次 Vision 推論。帳號的每日免費 Neurons 額度仍由所有服務共用。 [Workers AI 定價](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+「查詢 AI 用量」顯示當日 UTC 由模型回報並記帳的 Staging Neurons、筆數及剩餘 Staging 請求。不含未回報用量的失敗，或帳號中的其他服務。精確的帳號免費餘額需有帳號 Analytics 權限，網頁明確標示無法精確取得，沒有新增 Analytics 憑證。用量物件只保存數值。每分鐘 8 次、每日 100 次的 Staging 限制仍適用，批次遇到分鐘限制會等下一個窗口重試一次。帳號免費額度為每日 10,000 Neurons。 [Workers AI 定價](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
+僅在同源 Staging 的 `ai-config.js` 設定 `globalThis.businessCardVision = true`，並保留既有 Worker endpoint 和存取碼。靜態站加入 `vision-client.js`，Worker 靜態資產將 `/api/*` 優先交由 Worker 處理。先前比較頁的圖片及程式不需要部署。原有 `/api/enhance` 為兼容舊文字介面保留，Vision 頁面不會呼叫這條路徑。
 
 ## 照片校正與版面
 
@@ -100,7 +102,7 @@ python -m http.server 3100 --bind 127.0.0.1 --directory "$stage"
 正式 GitHub Pages 可繼續指向既有分支。在獨立測試站部署（例如另一個 Cloudflare Pages 專案），避免調整現有 repository 的 Pages 來源。
 
 1. 用 Cloudflare 帳號登入 `npx wrangler@4.172.1 login`。在控制台確認 Workers 方案為 **Free**。Workers AI 走原生 binding，無需建立 AI API Key。
-2. 建立測試靜態站，只上傳 `index.html`、`styles.css`、`app.js`、`ai.js`、`ai-config.js`、`card-parser.js`、`card-spacing.js`、`image-dialog.js`、`ocr-image.js`、`ocr-layout.js`、`excel-export.js` 與 `camcard-template.xlsx`。保持端點空白可先測本機功能。設定 `worker/wrangler.toml` 的 `ALLOWED_ORIGIN` 為測試站的確切 origin（例如 `https://your-staging.pages.dev`，沒有路徑和結尾斜線）。保持 `ENABLE_CLOUD_AI = "false"`。
+2. 建立測試靜態站，只上傳 `index.html`、`styles.css`、`app.js`、`ai.js`、`ai-config.js`、`card-parser.js`、`card-spacing.js`、`image-dialog.js`、`ocr-image.js`、`ocr-layout.js`、`vision-client.js`、`excel-export.js` 與 `camcard-template.xlsx`。保持端點空白可先測本機功能。設定 `worker/wrangler.toml` 的 `ALLOWED_ORIGIN` 為測試站的確切 origin（例如 `https://your-staging.pages.dev`，沒有路徑和結尾斜線）。保持 `ENABLE_CLOUD_AI = "false"`。
 3. 先執行 `npx wrangler@4.172.1 deploy --dry-run --config worker/wrangler.toml`，再移除 `--dry-run` 部署獨立的測試 Worker。
 4. 生成高熵的隨機存取碼，例如用 `openssl rand -hex 32`，在 `npx wrangler@4.172.1 secret put AI_ACCESS_CODE --config worker/wrangler.toml` 的提示中貼上。只給核准的測試者。此碼是 Worker 的存取憑證，外洩時應旋轉。
 5. 測試環境先使用虛構名片。將 `ENABLE_CLOUD_AI` 改成 `"true"` 後重新部署 Worker。把 `ai-config.js` 的端點改為實際 Worker HTTPS 位址（完整路徑為 `/api/enhance`），更新測試靜態站。瀏覽器重新載入後手動打開 AI 並輸入存取碼。比較啟用及關閉後的欄位、時間、失敗率與 Cloudflare Analytics。

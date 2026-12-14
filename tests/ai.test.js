@@ -95,7 +95,7 @@ test("Worker validates request, access and origin before reserving quota", async
   assert.deepEqual(await failure.json(), { error: "provider" });
 });
 
-test("quota is atomic, limited by minute and day and resets at UTC midnight", (context) => {
+test("quota is atomic, limited by minute and day and resets at UTC midnight", async (context) => {
   const db = new DatabaseSync(":memory:");
   const storage = { sql: { exec(sql, ...params) {
     const results = db.prepare(sql).all(...params);
@@ -103,16 +103,16 @@ test("quota is atomic, limited by minute and day and resets at UTC midnight", (c
   } } };
   const now = context.mock.method(Date, "now", () => 0);
   const budget = new UsageBudget(storage.sql);
-  for (let index = 0; index < 8; index++) assert.equal(budget.fetch().status, 204);
-  assert.equal(budget.fetch().status, 429);
+  for (let index = 0; index < 8; index++) assert.equal((await budget.fetch()).status, 204);
+  assert.equal((await budget.fetch()).status, 429);
   let accepted = 8;
   for (let minute = 1; minute < 14; minute++) {
     now.mock.mockImplementation(() => minute * 60000);
-    for (let index = 0; index < 8; index++) accepted += Number(budget.fetch().status === 204);
+    for (let index = 0; index < 8; index++) accepted += Number((await budget.fetch()).status === 204);
   }
   assert.equal(accepted, 100);
   now.mock.mockImplementation(() => 86400000);
-  assert.equal(budget.fetch().status, 204);
+  assert.equal((await budget.fetch()).status, 204);
   db.close();
 });
 
