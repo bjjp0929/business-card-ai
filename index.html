@@ -4,37 +4,36 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>免費名片辨識器</title>
-  <link rel="stylesheet" href="styles.css?v=5.3.0" />
+  <link rel="stylesheet" href="styles.css?v=5.5.1" />
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
   <main class="container">
-    <div class="topbar">
+    <header class="topbar">
+      <h1 data-i18n="title">名片掃描 → Excel</h1>
       <div class="language-switcher" role="group" aria-label="介面語言">
-        <button type="button" class="language-flag" data-language="zh-TW" aria-label="繁體中文" title="繁體中文"><svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" fill="#e00000"/><rect width="24" height="16" fill="#000095"/><circle cx="12" cy="8" r="4.2" fill="#fff"/></svg></button>
-        <button type="button" class="language-flag" data-language="ko" aria-label="한국어" title="한국어"><svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" fill="#fff"/><path d="M24 10a6 6 0 0 1 0 12 3 3 0 0 0 0-6 3 3 0 0 1 0-6z" fill="#cd2e3a"/><path d="M24 22a6 6 0 0 1 0-12 3 3 0 0 0 0 6 3 3 0 0 1 0 6z" fill="#0047a0"/></svg></button>
-        <button type="button" class="language-flag" data-language="en" aria-label="English" title="English"><svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" fill="#fff"/><g fill="#b22234"><rect y="0" width="48" height="3"/><rect y="6" width="48" height="3"/><rect y="12" width="48" height="3"/><rect y="18" width="48" height="3"/><rect y="24" width="48" height="3"/><rect y="30" width="48" height="2"/></g><rect width="21" height="17" fill="#3c3b6e"/></svg></button>
-        <button type="button" class="language-flag" data-language="ja" aria-label="日本語" title="日本語"><svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" fill="#fff"/><circle cx="24" cy="16" r="8" fill="#bc002d"/></svg></button>
+        <button type="button" class="language-flag" data-language="zh-TW" aria-label="繁體中文">繁中</button>
+        <button type="button" class="language-flag" data-language="ko" aria-label="한국어">한국어</button>
+        <button type="button" class="language-flag" data-language="en" aria-label="English">EN</button>
+        <button type="button" class="language-flag" data-language="ja" aria-label="日本語">日本語</button>
       </div>
-    </div>
-    <section class="hero">
-      <div>
-        <p class="eyebrow" data-i18n="eyebrow">100% 免費・瀏覽器本機 OCR</p>
-        <h1 data-i18n="title">名片掃描 → Excel</h1>
-        <p class="sub" data-i18n="subtitle">上傳多張名片，辨識繁中／英／韓／日文字，人工確認後匯出 Excel。</p>
-      </div>
-      <div class="privacy" data-i18n="privacy">🔒 圖片不會上傳到本網站伺服器</div>
-    </section>
+    </header>
 
-    <section class="panel">
+    <details id="uploadSection" class="workspace-section" open>
+      <summary><span data-i18n="uploadSection">上傳與預覽</span> <span id="uploadCount"></span></summary>
       <label class="dropzone" id="dropzone">
         <input id="fileInput" type="file" accept="image/*" multiple />
         <strong data-i18n="dropTitle">點擊或拖曳名片圖片到這裡</strong>
         <span data-i18n="dropHint">支援 JPG、PNG、WEBP，可一次選多張</span>
       </label>
 
-      <div class="controls">
+      <div id="previewList" class="preview-list"></div>
+    </details>
+
+    <details id="settingsSection" class="workspace-section">
+      <summary data-i18n="settingsSection">AI 與進階設定</summary>
+      <div class="settings-content">
         <label>
           <span data-i18n="ocrLanguage">OCR 語言</span>
           <select id="language">
@@ -46,11 +45,6 @@
             <option value="eng" data-i18n="englishOnly">英文</option>
           </select>
         </label>
-        <button id="scanBtn" class="primary" disabled data-i18n="scan">開始辨識</button>
-        <button id="exportBtn" disabled data-i18n="export">匯出 Excel</button>
-        <button id="clearBtn" disabled data-i18n="clear">清空</button>
-      </div>
-
       <div class="ai-options">
         <label class="ai-toggle">
           <input id="aiEnabled" type="checkbox" role="switch" aria-describedby="aiNotice aiAvailability" disabled />
@@ -63,8 +57,6 @@
           <span data-i18n="aiAccessCode">AI 存取碼</span>
           <input id="aiAccessCode" type="password" autocomplete="off" maxlength="180" />
         </label>
-        <p id="visionNotice" class="hidden" data-i18n="visionNotice"></p>
-        <label id="visionConsentBox" class="hidden"><input id="visionConsent" type="checkbox"> <span data-i18n="visionConsent"></span></label>
         <div id="visionUsage" class="hidden">
           <button id="visionUsageButton" type="button" data-i18n="visionUsageButton">查詢 AI 用量</button>
           <p id="visionUsageValue" role="status"></p>
@@ -72,6 +64,19 @@
         </div>
       </div>
 
+      </div>
+    </details>
+    <div id="visionDisclosures" class="workspace-section hidden">
+      <p id="visionNotice" class="hidden" data-i18n="visionNotice"></p>
+      <label id="visionConsentBox" class="hidden"><input id="visionConsent" type="checkbox"> <span data-i18n="visionConsent"></span></label>
+    </div>
+
+    <div class="command-bar">
+      <div class="action-buttons">
+        <button id="scanBtn" class="primary" disabled data-i18n="scan">開始辨識</button>
+        <button id="exportBtn" disabled data-i18n="export">匯出 Excel</button>
+        <button id="clearBtn" disabled data-i18n="clear">清空</button>
+      </div>
       <div id="progressWrap" class="progress-wrap hidden">
         <div class="progress-head">
           <span id="progressText" role="status">準備中</span>
@@ -80,18 +85,22 @@
         <div id="batchProgress" class="progress" role="progressbar" aria-labelledby="progressText" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progressBar"></div></div>
       </div>
 
-      <div id="previewList" class="preview-list"></div>
-    </section>
+    </div>
 
     <section class="panel table-panel">
       <div class="table-head">
-        <div>
-          <h2 data-i18n="resultsTitle">辨識結果</h2>
-          <p data-i18n="resultsHint">OCR 不會永遠乖巧，匯出前請快速校對。</p>
-        </div>
+        <h2 data-i18n="resultsTitle">辨識結果</h2>
         <span id="countBadge" class="badge">0 筆</span>
       </div>
 
+      <div id="mobileReview" class="mobile-review" hidden>
+        <nav class="record-nav">
+          <button id="prevRecord" type="button" data-i18n="prevRecord">上一張</button>
+          <output id="recordPosition" aria-live="polite"></output>
+          <button id="nextRecord" type="button" data-i18n="nextRecord">下一張</button>
+        </nav>
+        <button id="mobilePhoto" class="mobile-photo" type="button"><img alt=""></button>
+      </div>
       <div class="table-wrap">
         <table id="resultTable" class="results-table">
           <thead>
@@ -125,13 +134,13 @@
     </footer>
   </main>
 
-  <div id="catCursor" class="cat-cursor" aria-hidden="true">
-    <span class="toe toe-1"></span>
-    <span class="toe toe-2"></span>
-    <span class="toe toe-3"></span>
-    <span class="toe toe-4"></span>
-    <span class="paw-pad"></span>
-  </div>
+  <dialog id="originalDialog" aria-labelledby="originalHeading">
+    <form method="dialog">
+      <div class="dialog-head"><h2 id="originalHeading" data-i18n="viewOriginal">原始圖片</h2>
+        <button data-i18n="closePreview">關閉</button></div>
+      <img id="fullOriginal" alt="">
+    </form>
+  </dialog>
 
   <dialog id="imageDialog" class="image-dialog" aria-labelledby="imageDialogHeading">
     <form method="dialog">
@@ -158,7 +167,7 @@
     </form>
   </dialog>
 
-  <script src="ai-config.js?v=5.0.0"></script>
-  <script type="module" src="app.js?v=5.4.0"></script>
+  <script src="ai-config.js?v=5.5.0"></script>
+  <script type="module" src="app.js?v=5.5.1"></script>
 </body>
 </html>

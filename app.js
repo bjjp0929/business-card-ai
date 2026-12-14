@@ -1,3 +1,4 @@
+import { formatRecognizedName } from "./name-format.js?v=1";
 import { fetchVisionUsage, recognizeWithVision } from "./vision-client.js?v=1";
 import { createImageDialog } from "./image-dialog.js?v=5.3.0";
 import { prepareOcrImage } from "./ocr-image.js?v=5.3.0";
@@ -429,10 +430,19 @@ const visionTranslations = {
   }
 };
 
+const workspaceTranslations = {
+  "zh-TW": ["上傳與預覽", "AI 與進階設定", "上一張", "下一張", "原始圖片", "關閉"],
+  ko: ["업로드 및 미리보기", "AI 및 고급 설정", "이전", "다음", "원본 이미지", "닫기"],
+  en: ["Upload & preview", "AI & advanced settings", "Previous", "Next", "Original image", "Close"],
+  ja: ["アップロードとプレビュー", "AI と詳細設定", "前へ", "次へ", "元の画像", "閉じる"]
+};
+const workspaceKeys = ["uploadSection", "settingsSection", "prevRecord", "nextRecord", "viewOriginal", "closePreview"];
+
 const languageSwitcher = document.querySelector(".language-switcher");
 let currentUiLanguage = localStorage.getItem("businessCardUiLanguage") || "zh-TW";
 
 function t(key) {
+  if (workspaceKeys.includes(key)) return workspaceTranslations[currentUiLanguage][workspaceKeys.indexOf(key)];
   return visionTranslations[currentUiLanguage]?.[key] ?? translations[currentUiLanguage][key];
 }
 
@@ -489,6 +499,22 @@ const aiAccessCode = document.getElementById("aiAccessCode");
 const endpoint = configuredEndpoint(globalThis.businessCardAiEndpoint);
 const useVision = globalThis.businessCardVision === true && Boolean(endpoint);
 const consent = document.getElementById("visionConsent");
+const uploadSection = document.getElementById("uploadSection");
+const settingsSection = document.getElementById("settingsSection");
+const disclosures = document.getElementById("visionDisclosures");
+const mobileReview = document.getElementById("mobileReview");
+const mobilePhoto = document.getElementById("mobilePhoto");
+const mobilePhotoImage = mobilePhoto.querySelector("img");
+const previous = document.getElementById("prevRecord");
+const next = document.getElementById("nextRecord");
+const originalDialog = document.getElementById("originalDialog");
+const originalImage = document.getElementById("fullOriginal");
+const mobileLayout = matchMedia("(max-width: 850px)");
+const rowImages = new WeakMap();
+let activeRecord = 0;
+let shownPhoto;
+let mobilePhotoUrl;
+let originalUrl;
 const consentBox = document.getElementById("visionConsentBox");
 const usagePanel = document.getElementById("visionUsage");
 let visionUsage;
@@ -552,6 +578,7 @@ function addFiles(files) {
 }
 
 function renderPreviews() {
+  document.getElementById("uploadCount").textContent = selectedFiles.length ? t("count")(selectedFiles.length) : "";
   previewList.querySelectorAll("img").forEach(img => URL.revokeObjectURL(img.src));
   previewList.replaceChildren();
   selectedFiles.forEach((file, index) => {
@@ -559,6 +586,13 @@ function renderPreviews() {
     card.className = "preview-card";
     const img = document.createElement("img");
     img.src = URL.createObjectURL(file);
+    img.alt = "";
+    const thumb = document.createElement("button");
+    thumb.type = "button";
+    thumb.className = "preview-photo";
+    thumb.setAttribute("aria-label", t("viewOriginal") + " " + file.name);
+    thumb.append(img);
+    thumb.addEventListener("click", () => showOriginal(file));
     const name = document.createElement("div");
     name.textContent = getDisplayFilename(file.name);
     name.title = file.name;
@@ -577,7 +611,7 @@ function renderPreviews() {
     edit.textContent = t("imageCorrection");
     edit.disabled = scanning;
     edit.addEventListener("click", () => openImageDialog(file,photoOptions.get(file),options => photoOptions.set(file,options)));
-    card.append(img, name, btn, edit);
+    card.append(thumb, name, btn, edit);
     previewList.appendChild(card);
   });
   updateControls();
@@ -607,6 +641,7 @@ function updateControls() {
   aiAccessCode.disabled = scanning;
   consent.disabled = scanning;
   consentBox.classList.toggle("hidden", !useVision || !aiEnabled.checked);
+  disclosures.classList.toggle("hidden", !useVision || !aiEnabled.checked);
   document.getElementById("visionUsageButton").disabled = scanning || !aiAccessCode.value.trim();
   aiAccessLabel.classList.toggle("hidden", !aiEnabled.checked);
 }
@@ -706,6 +741,7 @@ async function scanAll() {
   const useAi = aiEnabled.checked && Boolean(endpoint);
   const code = aiAccessCode.value.trim();
   if (useAi && !code) {
+    settingsSection.open = true;
     aiAccessCode.setCustomValidity(t("aiCodeRequired"));
     aiAccessCode.reportValidity();
     return;
@@ -718,6 +754,9 @@ async function scanAll() {
   }
 
   scanning = true;
+  activeRecord = 0;
+  uploadSection.open = false;
+  settingsSection.open = false;
   const files = [...selectedFiles];
   const language = languageSelect.value;
   rows = [];
@@ -738,7 +777,7 @@ async function scanAll() {
         setProgress({ stage: "aiRunning" });
         try {
           const result = await recognizeWithVision(file, filename, code);
-          rows.push({ ...result, status: "aiComplete" });
+          appendResult({ ...result, status: "aiComplete" }, file);
           renderTable();
           setProgress({ percent: percent(1) });
           continue;
@@ -798,7 +837,7 @@ async function scanAll() {
       }
     }
 
-    rows.push(row);
+    appendResult(row, file);
     renderTable();
     setProgress({ percent: percent(1) });
   }
@@ -811,6 +850,16 @@ async function scanAll() {
   renderPreviews();
   renderTable();
   refreshSummary();
+  if (rows.length) {
+    if (mobileLayout.matches) mobileReview.scrollIntoView({block:"start"});
+    else resultBody.querySelector(".column-name input")?.focus({preventScroll:true});
+  }
+}
+
+function appendResult(row, file) {
+  row.name = formatRecognizedName(row.name || "");
+  rowImages.set(row,file);
+  rows.push(row);
 }
 
 function refreshSummary() {
@@ -866,11 +915,13 @@ async function copyToClipboard(value, button) {
 
 function flashCopyState(button, message) {
   const original = button.textContent;
-  button.textContent = message;
+  if (!button.classList.contains("icon-button")) button.textContent = message;
+  button.setAttribute("title", message);
   button.classList.add("copied");
   window.setTimeout(() => {
-    button.textContent = original;
+    if (!button.classList.contains("icon-button")) button.textContent = original;
     button.classList.remove("copied");
+    button.setAttribute("title", button.getAttribute("aria-label") || original);
   }, 1100);
 }
 
@@ -902,6 +953,7 @@ function renderTable() {
   } else {
     rows.forEach((row, rowIndex) => {
       const tr = document.createElement("tr");
+      tr.dataset.record = String(rowIndex);
       columns.forEach(([key]) => {
         const td = document.createElement("td");
         td.classList.add(`column-${key}`);
@@ -910,7 +962,9 @@ function renderTable() {
 
         const control = key === "rawText" ? document.createElement("textarea") : document.createElement("input");
         control.value = row[key] || "";
-        control.setAttribute("aria-label", t("labels")[key] || t(key));
+        const label = t("labels")[key] || t(key);
+        control.setAttribute("aria-label", label);
+        if (label) td.dataset.label = label;
         control.readOnly = scanning;
         control.addEventListener("input", e => rows[rowIndex][key] = e.target.value);
 
@@ -958,9 +1012,17 @@ function renderTable() {
         if (key !== "filename") {
           const copy = document.createElement("button");
           copy.type = "button";
-          copy.className = "copy-field";
-          copy.textContent = t("copy");
-          copy.title = t("copyTitle");
+          copy.className = "copy-field icon-button";
+          copy.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+          copy.tabIndex = -1;
+          copy.setAttribute("aria-label", t("copyTitle"));
+          copy.title = t("copyTitle") + " (Alt+C)";
+          control.addEventListener("keydown", event => {
+            if (event.altKey && event.code === "KeyC") {
+              event.preventDefault();
+              copy.click();
+            }
+          });
           copy.addEventListener("click", () => copyToClipboard(rows[rowIndex][key], copy));
           fieldWrap.append(copy);
         }
@@ -968,6 +1030,11 @@ function renderTable() {
       });
 
       const actionTd = document.createElement("td");
+      actionTd.className = "column-actions";
+      const photo = document.createElement("button");
+      photo.type = "button";
+      photo.textContent = t("viewOriginal");
+      photo.addEventListener("click", () => showOriginal(rowImages.get(row)));
 
       const copyRow = document.createElement("button");
       copyRow.className = "delete-row";
@@ -1000,19 +1067,17 @@ function renderTable() {
         refreshSummary();
       });
 
-      actionTd.append(
-        copyRow,
-        document.createElement("br"),
-        swap,
-        document.createElement("br"),
-        del
-      );
+      const actions = document.createElement("div");
+      actions.className = "row-actions";
+      actions.append(photo, copyRow, swap, del);
+      actionTd.append(actions);
       tr.appendChild(actionTd);
       resultBody.appendChild(tr);
     });
   }
 
   countBadge.textContent = t("count")(rows.length);
+  updateMobileReview();
   updateControls();
 }
 
@@ -1064,53 +1129,62 @@ async function exportExcel() {
   }
 }
 
-// 小貓掌鼠標
-const catCursor = document.getElementById("catCursor");
+function showOriginal(file) {
+  if (!file) return;
+  originalUrl = URL.createObjectURL(file);
+  originalImage.src = originalUrl;
+  originalImage.alt = file.name;
+  originalDialog.showModal();
+}
+originalDialog.addEventListener("close", () => {
+  if (originalUrl) URL.revokeObjectURL(originalUrl);
+  originalImage.removeAttribute("src");
+});
+mobilePhoto.addEventListener("click", () => showOriginal(shownPhoto));
 
-if (catCursor && window.matchMedia("(pointer: fine)").matches) {
-  let mouseX = 0;
-  let mouseY = 0;
-  let cursorX = 0;
-  let cursorY = 0;
-
-  document.addEventListener("mousemove", (event) => {
-    mouseX = event.clientX;
-    mouseY = event.clientY;
-    catCursor.classList.add("visible");
+function updateMobileReview() {
+  activeRecord = Math.max(0, Math.min(activeRecord, rows.length - 1));
+  mobileReview.hidden = !rows.length || !mobileLayout.matches;
+  previous.disabled = activeRecord === 0;
+  next.disabled = activeRecord >= rows.length - 1;
+  document.getElementById("recordPosition").textContent = `${activeRecord + 1} / ${rows.length}`;
+  resultBody.querySelectorAll("[data-record]").forEach((element, index) => {
+    element.classList.toggle("active-record", index === activeRecord);
   });
-
-  document.addEventListener("mouseleave", () => {
-    catCursor.classList.remove("visible");
-  });
-
-  document.addEventListener("mousedown", () => {
-    catCursor.classList.add("clicking");
-  });
-
-  document.addEventListener("mouseup", () => {
-    catCursor.classList.remove("clicking");
-  });
-
-  document.addEventListener("mouseover", (event) => {
-    const textField = event.target.closest("input, textarea");
-    const interactiveElement = event.target.closest(
-      "a, button, select, label, .dropzone"
-    );
-    catCursor.classList.toggle(
-      "active",
-      Boolean(interactiveElement) && !textField
-    );
-  });
-
-  function animateCatCursor() {
-    cursorX += (mouseX - cursorX) * 0.75;
-    cursorY += (mouseY - cursorY) * 0.75;
-    catCursor.style.left = `${cursorX}px`;
-    catCursor.style.top = `${cursorY}px`;
-    requestAnimationFrame(animateCatCursor);
+  const photo = mobileLayout.matches ? rowImages.get(rows[activeRecord]) : undefined;
+  if (photo !== shownPhoto) {
+    if (mobilePhotoUrl) URL.revokeObjectURL(mobilePhotoUrl);
+    mobilePhotoUrl = undefined;
+    shownPhoto = photo;
+    mobilePhotoImage.removeAttribute("src");
+    if (photo) {
+      mobilePhotoUrl = URL.createObjectURL(photo);
+      mobilePhotoImage.src = mobilePhotoUrl;
+    }
   }
+  mobilePhoto.hidden = !photo;
+  mobilePhoto.setAttribute("aria-label", t("viewOriginal"));
+}
+function moveRecord(delta) {
+  activeRecord += delta;
+  updateMobileReview();
+  mobileReview.scrollIntoView({block:"start"});
+}
+previous.addEventListener("click", () => moveRecord(-1));
+next.addEventListener("click", () => moveRecord(1));
+mobileLayout.addEventListener("change", updateMobileReview);
 
-  animateCatCursor();
+const visual = window.visualViewport;
+if (visual) {
+  const updateKeyboardSpace = () => {
+    const covered = Math.max(0, window.innerHeight - visual.height - visual.offsetTop);
+    document.documentElement.classList.toggle("keyboard-open", mobileLayout.matches && covered > 100);
+    if (covered > 100 && resultBody.contains(document.activeElement)) {
+      document.activeElement.scrollIntoView({block:"nearest"});
+    }
+  };
+  visual.addEventListener("resize", updateKeyboardSpace);
+  visual.addEventListener("scroll", updateKeyboardSpace);
 }
 
 applyLanguage(currentUiLanguage);
